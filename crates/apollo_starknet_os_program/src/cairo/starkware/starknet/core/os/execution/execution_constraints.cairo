@@ -13,6 +13,7 @@ from starkware.starknet.core.os.constants import (
 from starkware.starknet.core.os.execution.syscall_impls import read_block_hash_from_storage
 from starkware.starknet.core.os.output import OsCarriedOutputs, ProofFacts, os_carried_outputs_new
 from starkware.starknet.core.os.virtual_os_output import (
+    PROOF_VERSION_V1,
     PROOF_VERSION_V2,
     VIRTUAL_OS_OUTPUT_VERSION,
     VIRTUAL_SNOS,
@@ -56,9 +57,11 @@ func validate_and_output_proof_facts{
     let proof_header = cast(proof_facts, ProofHeader*);
     assert proof_header.proof_variant = VIRTUAL_SNOS;
     assert is_program_hash_allowed(proof_header.program_hash) = TRUE;
-    // Only proof version V2 is accepted.
+    // ECHONET REPLAY: replayed 0.14.4 blocks still carry V1 proof facts.
     with_attr error_message("Unsupported proof version") {
-        assert proof_header.proof_version = PROOF_VERSION_V2;
+        assert (proof_header.proof_version - PROOF_VERSION_V1) * (
+            proof_header.proof_version - PROOF_VERSION_V2
+        ) = 0;
     }
 
     // Validate the virtual OS output header.
