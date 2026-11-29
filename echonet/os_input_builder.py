@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import zstandard
 
+from echonet.constants import BLOCK_HASH_CONTRACT_ADDRESS, STORED_BLOCK_HASH_BUFFER
 from echonet.echonet_types import JsonObject
 
 
@@ -403,15 +404,23 @@ def _block_hash_commitments_from_payload(payload: JsonObject) -> JsonObject:
 
 def _old_block_number_and_hash(blob: JsonObject, current_block_number: int) -> Optional[List[Any]]:
     """
-    The OS wants the `(current - STORED_BLOCK_HASH_BUFFER)` block's number+hash;
-    that's the oldest entry of the blob's `recent_block_hashes` (or None when the
-    chain is younger than the buffer and the vector is empty).
+    The `(current - STORED_BLOCK_HASH_BUFFER)` block's number and hash, which the OS wants (None
+    when the chain is younger than the buffer). The blockifier writes that hash to the block hash
+    contract at the start of the block, so the block's own state diff carries it. The blob's
+    `recent_block_hashes` can't be used: it only holds the hashes the recorder lacks.
     """
-    recent = blob["recent_block_hashes"]
-    if not recent:
+    old_block_number = current_block_number - STORED_BLOCK_HASH_BUFFER
+    if old_block_number < 0:
         return None
-    oldest = min(recent, key=lambda entry: entry["block_number"])
-    return [oldest["block_number"], oldest["block_hash"]]
+    for address, storage in blob["state_diff"]["storage_updates"]["L1"].items():
+        if int(address, 16) != BLOCK_HASH_CONTRACT_ADDRESS:
+            continue
+        for key, value in storage.items():
+            if int(key, 16) == old_block_number:
+                return [old_block_number, value]
+    raise OsInputBuildError(
+        f"Block {current_block_number}'s state diff doesn't store block {old_block_number}'s hash"
+    )
 
 
 def _class_hashes_to_migrate(blob: JsonObject) -> List[List[str]]:
