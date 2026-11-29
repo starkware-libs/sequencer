@@ -22,10 +22,17 @@ affinity:
               operator: In
               values:
                 - us-central1-f
+  # All hybrid pods share echonet's node.
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: echonet
+        topologyKey: kubernetes.io/hostname
 
 resources:
   requests:
-    cpu: "1"
+    cpu: "500m"
     memory: "6Gi"
   limits:
     cpu: "3"

@@ -2,10 +2,19 @@ include:
   - configs/overlays/hybrid/common/services/mempool.yaml
   - configs/overlays/hybrid/echonet/common.yaml
 
+# All hybrid pods share echonet's node.
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: echonet
+        topologyKey: kubernetes.io/hostname
+
 resources:
   requests:
-    cpu: "500m"
-    memory: "1Gi"
+    cpu: "250m"
+    memory: "512Mi"
   limits:
     cpu: "2"
     memory: "4Gi"

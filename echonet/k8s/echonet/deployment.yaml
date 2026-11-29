@@ -31,12 +31,15 @@ spec:
     spec:
       serviceAccountName: echonet
 
-      # Pin to an n4-standard-8: ScaleOps mutates `requests` under its cost
-      # policy and would pack us onto a node too small for the OS-runner
-      # workers; a nodeSelector survives that. The pool is tainted
-      # role=sequencer, hence the toleration.
+      # Pin to the c4-highmem-8 pool in us-central1-f: the echonet hybrid
+      # pods share echonet's node, and core's and the committer's disks live
+      # in that zone. ScaleOps mutates `requests` under its cost policy and
+      # would pack us onto a node too small for the OS-runner workers; a
+      # nodeSelector survives that. The pool is tainted role=sequencer, hence
+      # the toleration.
       nodeSelector:
-        node.kubernetes.io/instance-type: n4-standard-8
+        cloud.google.com/gke-nodepool: sequencer-c4-highmem
+        topology.kubernetes.io/zone: us-central1-f
       tolerations:
         - key: role
           operator: Equal
@@ -101,11 +104,12 @@ spec:
               gunicorn -w 1 --threads 8 -b 0.0.0.0:80 echonet.echo_center:app --timeout 300 --access-logfile -
           workingDir: /app
           resources:
-            # Sized for 8 OS-runner workers + flask + transient blob parsing
-            # (~6 CPU / 12-14 GiB working set).
+            # Limits fit 8 OS-runner workers + flask + transient blob parsing
+            # (~6 CPU / 12-14 GiB working set). The CPU request stays low so
+            # echonet and the hybrid pods fit one node.
             requests:
-              cpu: "6"
-              memory: 16Gi
+              cpu: "2"
+              memory: 14Gi
             limits:
               cpu: "8"
               memory: 28Gi

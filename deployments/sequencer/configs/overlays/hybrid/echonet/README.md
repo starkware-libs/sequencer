@@ -2,6 +2,10 @@
 
 Runs the echonet sequencer as the six hybrid services instead of one consolidated node.
 
+Echonet and the six services share one c4-highmem-8 node in us-central1-f, where core's and the
+committer's disks live. Their requests (5.5 CPU in all) are sized to fit it; the limits carry
+the bursts.
+
 Needs an image that includes #15183 (set `image.tag` in `common.yaml`) and echonet with #15184.
 
 ## One-time switch from consolidated
