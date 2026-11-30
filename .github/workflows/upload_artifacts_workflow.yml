@@ -34,6 +34,11 @@ on:
       - "crates/apollo_sierra_multicompile/**"
       - "rust-toolchain.toml"
 
+# TEST (do not merge): simulate the org read-only default token.
+permissions:
+  contents: read
+  packages: read
+
 # On PR events, cancel existing CI runs on this same PR for this workflow.
 # Also, create different concurrency groups for different pushed commits, on push events.
 concurrency:
