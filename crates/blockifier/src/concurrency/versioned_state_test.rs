@@ -423,6 +423,90 @@ fn test_false_validate_reads_declared_contracts(
     assert!(!safe_versioned_state.pin_version(1).validate_reads(&tx_1_reads).unwrap());
 }
 
+/// A transaction that only loads a class still publishes that class at its own index. Once the
+/// declaring transaction is aborted, validating a later reader must report invalid reads, even
+/// while an earlier reader's copy of the class is still in the versioned state.
+#[rstest]
+fn test_validate_reads_after_declare_abort_with_class_readers(
+    safe_versioned_state: ThreadSafeVersionedState<CachedState<DictStateReader>>,
+) {
+    let declared_class_hash = class_hash!(1_u8);
+    let compiled_class = FeatureContract::TestContract(CairoVersion::Cairo0).get_runnable_class();
+    let declare_tx_index: TxIndex = 1;
+    let first_reader_tx_index: TxIndex = 2;
+    let second_reader_tx_index: TxIndex = 3;
+
+    // The declaring transaction finds the class undeclared and declares it.
+    let mut declare_proxy = safe_versioned_state.pin_version(declare_tx_index);
+    let mut declare_state = TransactionalState::create_transactional(&mut declare_proxy);
+    assert_matches!(
+        declare_state.get_compiled_class(declared_class_hash),
+        Err(StateError::UndeclaredClassHash(_))
+    );
+    declare_state.set_contract_class(declared_class_hash, compiled_class.clone()).unwrap();
+    declare_state.set_compiled_class_hash(declared_class_hash, compiled_class_hash!(1_u8)).unwrap();
+    let declare_output =
+        publish_execution_output(&safe_versioned_state, declare_tx_index, &mut declare_state);
+
+    // Each reader loads the class that the declaring transaction published.
+    let [first_reader_output, second_reader_output] =
+        [first_reader_tx_index, second_reader_tx_index].map(|reader_tx_index| {
+            let mut reader_proxy = safe_versioned_state.pin_version(reader_tx_index);
+            let mut reader_state = TransactionalState::create_transactional(&mut reader_proxy);
+            assert_eq!(
+                reader_state.get_compiled_class(declared_class_hash).unwrap(),
+                compiled_class
+            );
+            publish_execution_output(&safe_versioned_state, reader_tx_index, &mut reader_state)
+        });
+    assert!(second_reader_output.reads.declared_contracts[&declared_class_hash]);
+
+    // The declaring transaction is aborted, as happens when an earlier transaction writes a cell
+    // it read.
+    safe_versioned_state
+        .pin_version(declare_tx_index)
+        .delete_writes(&declare_output.state_diff, &declare_output.contract_classes)
+        .unwrap();
+
+    // The second reader is validated before the first reader's writes are deleted.
+    assert!(
+        !safe_versioned_state
+            .pin_version(second_reader_tx_index)
+            .validate_reads(&second_reader_output.reads)
+            .unwrap()
+    );
+    assert!(
+        !safe_versioned_state
+            .pin_version(first_reader_tx_index)
+            .validate_reads(&first_reader_output.reads)
+            .unwrap()
+    );
+}
+
+/// The read set, state diff and class cache of an executed transaction.
+struct PublishedExecutionOutput {
+    reads: StateMaps,
+    state_diff: StateMaps,
+    contract_classes: ContractClassMapping,
+}
+
+/// Applies the state diff and the class cache of `transactional_state` to the versioned state at
+/// `tx_index`, the way a worker does after a successful execution.
+fn publish_execution_output(
+    safe_versioned_state: &ThreadSafeVersionedState<CachedState<DictStateReader>>,
+    tx_index: TxIndex,
+    transactional_state: &mut TransactionalState<
+        '_,
+        VersionedStateProxy<CachedState<DictStateReader>>,
+    >,
+) -> PublishedExecutionOutput {
+    let state_cache = transactional_state.cache.take();
+    let state_diff = state_cache.to_state_diff().state_maps;
+    let contract_classes = transactional_state.class_hash_to_class.take();
+    safe_versioned_state.pin_version(tx_index).apply_writes(&state_diff, &contract_classes);
+    PublishedExecutionOutput { reads: state_cache.initial_reads, state_diff, contract_classes }
+}
+
 #[rstest]
 fn test_apply_writes(
     contract_address: ContractAddress,

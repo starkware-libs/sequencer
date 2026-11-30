@@ -117,14 +117,11 @@ impl<S: StateReader> VersionedState<S> {
             }
         }
 
+        // Only `declared_contracts` decides whether a class is declared. A transaction that loads
+        // a class also writes it to `compiled_contract_classes` at its own index, so that mapping
+        // can still hold a class after the write that declared it was deleted.
         for (&class_hash, expected_value) in &reads.declared_contracts {
             let is_declared = self.declared_contracts.read(tx_index, class_hash).expect(READ_ERR);
-            assert_eq!(
-                is_declared,
-                self.compiled_contract_classes.read(tx_index, class_hash).is_some(),
-                "The declared contracts mapping should match the compiled contract classes \
-                 mapping."
-            );
 
             if &is_declared != expected_value {
                 return false;
