@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable
 
 from echonet.constants import (
     STATE_BLOCK_HASH_SELECTOR,
@@ -60,7 +60,7 @@ class L1Manager:
         self,
         l1_client: L1Client,
         get_last_proved_block_callback: Callable[[], tuple[int, int]],
-        get_last_echonet_block_callback: Callable[[], Optional[int]],
+        get_last_echonet_block_callback: Callable[[], int],
     ):
         self.logger = get_logger("l1_manager")
         self.l1_client = l1_client
@@ -115,8 +115,6 @@ class L1Manager:
     def _promote_ready_gated_txs(self) -> None:
         """Move gated blocks whose echonet threshold has been reached into self.blocks."""
         last_echonet_block = self.get_last_echonet_block_callback()
-        if not last_echonet_block:
-            return
         still_gated = []
         for tx in self._gated_txs:
             if last_echonet_block >= tx.required_echonet_block:
