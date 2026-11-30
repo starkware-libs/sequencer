@@ -5,15 +5,12 @@ on:
   schedule:
     - cron: "0 9 * * *"
   workflow_dispatch:
-  pull_request: # TEST (do not merge): run on the test PR.
-
-# TEST (do not merge): simulate the org read-only default token.
-permissions:
-  contents: read
-  packages: read
 
 jobs:
   lock:
+    permissions:
+      issues: write
+      pull-requests: write
     name: 🔒 Lock closed issues and PRs
     runs-on: namespace-profile-small-ubuntu-24-04-amd64
     steps:
