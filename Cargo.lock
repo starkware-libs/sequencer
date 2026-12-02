@@ -1171,7 +1171,6 @@ dependencies = [
  "pretty_assertions",
  "regex",
  "serde_json",
- "starknet-types-core",
  "starknet_api",
  "thiserror 1.0.69",
  "tracing",

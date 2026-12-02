@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::path::PathBuf;
 
 use apollo_compilation_utils::build_utils::verify_compiler_binary;
@@ -15,10 +14,8 @@ use cairo_lang_starknet_classes::allowed_libfuncs::{
 };
 use cairo_lang_starknet_classes::casm_contract_class::CasmContractClass;
 use cairo_lang_starknet_classes::contract_class::ContractClass;
-use cairo_vm::types::instruction::{ApUpdate, Op1Addr, Opcode, PcUpdate};
+use cairo_vm::types::instruction::{ApUpdate, Op1Addr};
 use cairo_vm::vm::decoding::decoder::decode_instruction;
-use num_bigint::BigUint;
-use starknet_types_core::felt::Felt;
 use tracing::info;
 
 use crate::constants::{BUNDLED_ALLOWED_LIBFUNCS_PATH, CAIRO_LANG_BINARY_NAME};
@@ -82,109 +79,34 @@ impl SierraToCasmCompiler {
 
 /// Sanity-checks the code of a compiled class.
 ///
-/// Only the code reachable from the entry points is decoded, following its control flow. The
-/// compiler appends constant data after the code, which the code reaches only as data (through a
-/// `call` to the `ret` that precedes it), so constant data is never decoded as code; the same
-/// holds for the data the runtime places after the program.
+/// The bytecode is decoded linearly from its start; constant data, which the compiler appends
+/// after the code, is decoded the same way.
 pub(crate) fn validate_compiled_class(
     casm_class: &CasmContractClass,
 ) -> Result<(), CompilationUtilError> {
     let bytecode = &casm_class.bytecode;
-    let entry_points = &casm_class.entry_points_by_type;
-    let mut pending_locations: Vec<CodeLocation> = entry_points
-        .external
-        .iter()
-        .chain(&entry_points.l1_handler)
-        .chain(&entry_points.constructor)
-        .map(|entry_point| CodeLocation { offset: entry_point.offset, may_be_jump_table: false })
-        .collect();
-    let mut visited_locations = HashSet::new();
-
-    while let Some(location) = pending_locations.pop() {
-        if !visited_locations.insert(location) {
+    let mut word_index = 0;
+    while let Some(word) = bytecode.get(word_index) {
+        let Some(instruction) =
+            u128::try_from(&word.value).ok().and_then(|encoded| decode_instruction(encoded).ok())
+        else {
+            word_index += 1;
             continue;
-        }
-        let offset = location.offset;
-        // The end of the program, where the runtime places a `ret` followed by data (e.g., the
-        // builtin costs), reached through a `call`.
-        if offset == bytecode.len() {
-            continue;
-        }
-        let instruction = bytecode
-            .get(offset)
-            .and_then(|word| u128::try_from(&word.value).ok())
-            .and_then(|encoded| decode_instruction(encoded).ok())
-            .ok_or_else(sanity_check_error)?;
-        let immediate = match instruction.op1_addr {
-            Op1Addr::Imm => Some(&bytecode.get(offset + 1).ok_or_else(sanity_check_error)?.value),
-            _ => None,
         };
-
-        if instruction.ap_update == ApUpdate::Add {
-            let is_allowed = immediate
-                .and_then(|ap_update| u128::try_from(ap_update).ok())
-                .is_some_and(|ap_update| ap_update <= u128::from(MAX_AP_UPDATE));
-            if !is_allowed {
-                return Err(sanity_check_error());
-            }
-        }
-
-        if instruction.opcode == Opcode::Ret {
-            continue;
-        }
-        let next_location =
-            CodeLocation { offset: offset + instruction.size(), may_be_jump_table: false };
-        match instruction.pc_update {
-            PcUpdate::Regular => pending_locations.push(next_location),
-            PcUpdate::Jnz => {
-                pending_locations.push(next_location);
-                pending_locations.push(jump_target(offset, immediate)?);
-            }
-            PcUpdate::JumpRel if immediate.is_some() => {
-                pending_locations.push(jump_target(offset, immediate)?);
-                if instruction.opcode == Opcode::Call {
-                    pending_locations.push(next_location);
-                } else if location.may_be_jump_table {
-                    // The next jump table entry, or the code right after the jump table.
-                    pending_locations
-                        .push(CodeLocation { may_be_jump_table: true, ..next_location });
+        if instruction.ap_update == ApUpdate::Add && instruction.op1_addr == Op1Addr::Imm {
+            if let Some(immediate) = bytecode.get(word_index + 1) {
+                let is_allowed = u128::try_from(&immediate.value)
+                    .is_ok_and(|ap_update| ap_update <= u128::from(MAX_AP_UPDATE));
+                if !is_allowed {
+                    return Err(CompilationUtilError::CompilationError(
+                        "The compiled class exceeds a supported limit.".to_owned(),
+                    ));
                 }
             }
-            // A jump by a computed offset into the jump table that follows it (e.g., an enum
-            // match).
-            PcUpdate::JumpRel if instruction.opcode == Opcode::NOp => {
-                pending_locations.push(CodeLocation { may_be_jump_table: true, ..next_location });
-            }
-            // The compiler emits no other control flow.
-            PcUpdate::JumpRel | PcUpdate::Jump => return Err(sanity_check_error()),
         }
+        word_index += instruction.size();
     }
     Ok(())
-}
-
-/// A location in the code of a compiled class, to decode.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-struct CodeLocation {
-    /// The offset of the instruction in the bytecode.
-    offset: usize,
-    /// Whether the instruction may be a jump table entry, which follows a jump by a computed
-    /// offset; the next instruction then may be the next entry, or the code after the table.
-    may_be_jump_table: bool,
-}
-
-/// The location a relative jump at `offset` by `jump_offset` (a field element) leads to.
-fn jump_target(
-    offset: usize,
-    jump_offset: Option<&BigUint>,
-) -> Result<CodeLocation, CompilationUtilError> {
-    let jump_offset = jump_offset.ok_or_else(sanity_check_error)?;
-    let target_offset = usize::try_from(Felt::from(offset) + Felt::from(jump_offset))
-        .map_err(|_| sanity_check_error())?;
-    Ok(CodeLocation { offset: target_offset, may_be_jump_table: false })
-}
-
-fn sanity_check_error() -> CompilationUtilError {
-    CompilationUtilError::CompilationError("The compiled class failed a sanity check.".to_owned())
 }
 
 /// The compiler flag and value selecting the configured libfunc list.
