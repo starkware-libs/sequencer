@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use apollo_config::behavior_mode::BehaviorMode;
 use apollo_config_manager_types::communication::MockConfigManagerClient;
@@ -7,6 +7,7 @@ use apollo_mempool_p2p_types::communication::MockMempoolP2pPropagatorClient;
 use apollo_mempool_types::communication::AddTransactionArgsWrapper;
 use apollo_mempool_types::mempool_types::TxBlockMetadata;
 use apollo_time::test_utils::FakeClock;
+use axum::extract::RawQuery;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json};
 use axum::routing::get;
@@ -52,7 +53,11 @@ async fn start_mock_recorder_with_block_metadata(
                 }
             }),
         );
+    serve_mock_recorder(app).await
+}
 
+// Serves `app` on a free local port. Returns the base URL.
+async fn serve_mock_recorder(app: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -197,5 +202,35 @@ async fn test_resolve_block_metadata_falls_back_on_http_error() {
             block_number: Some(BlockNumber(1234)),
             ..Default::default()
         }
+    );
+}
+
+#[rstest]
+#[tokio::test]
+async fn test_resolve_block_metadata_falls_back_once_while_txs_are_not_forwarded() {
+    // Echonet answers "too early" until the block's txs are all forwarded. Retrying would keep
+    // the mempool busy, and the txs could never reach it.
+    let received_queries = Arc::new(Mutex::new(Vec::new()));
+    let app = Router::new().route(
+        "/echonet/get_block_metadata",
+        get({
+            let received_queries = received_queries.clone();
+            move |RawQuery(query): RawQuery| async move {
+                received_queries.lock().unwrap().push(query.unwrap_or_default());
+                StatusCode::TOO_EARLY
+            }
+        }),
+    );
+    let mut wrapper = create_mempool_communication_wrapper(serve_mock_recorder(app).await);
+
+    let resolved_metadata = wrapper.resolve_block_metadata(BlockNumber(1234)).await.unwrap();
+
+    assert_eq!(
+        resolved_metadata,
+        ReplayBlockMetadata { block_number: Some(BlockNumber(1234)), ..Default::default() }
+    );
+    assert_eq!(
+        *received_queries.lock().unwrap(),
+        vec!["block_number=1234&for_block_building=true".to_string()]
     );
 }

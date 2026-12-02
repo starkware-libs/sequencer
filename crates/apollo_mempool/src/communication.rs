@@ -200,9 +200,12 @@ impl MempoolCommunicationWrapper {
             return Ok(fallback_metadata);
         };
 
+        // Echonet answers a block-building request only once all the block's txs were forwarded,
+        // since the block is built from what's queued here. Its "too early" status isn't retried:
+        // the txs reach the mempool through this wrapper, which handles one request at a time.
         match self
             .try_fetch_json::<RecorderBlockMetadata>(&format!(
-                "echonet/get_block_metadata?block_number={}",
+                "echonet/get_block_metadata?block_number={}&for_block_building=true",
                 block_number.0
             ))
             .await
