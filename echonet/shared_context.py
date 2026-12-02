@@ -483,6 +483,13 @@ class _ProgressMarkers:
     def get_last_block(self) -> Optional[int]:
         return self.last_echo_center_block
 
+    def get_committed_block_number(self, default_start_block: int) -> int:
+        """The sequencer's committed tip."""
+        if self.last_echo_center_block is None:
+            # Before the run's first blob, the tip is the block the sequencer was reverted to.
+            return self.get_current_start_block(default_start_block=default_start_block) - 1
+        return self.last_echo_center_block
+
     def set_sender_current_block(self, block_number: int) -> None:
         self.sender_current_block = block_number
 
@@ -952,6 +959,12 @@ class SharedContext:
         with self._lock:
             return self._progress.get_last_block()
 
+    def get_committed_block_number(self) -> int:
+        with self._lock:
+            return self._progress.get_committed_block_number(
+                default_start_block=CONFIG.blocks.start_block
+            )
+
     def set_sender_current_block(self, block_number: int) -> None:
         with self._lock:
             self._progress.set_sender_current_block(block_number)
@@ -1006,5 +1019,5 @@ shared = get_shared_context()
 
 _l1_client = L1Client(api_key=CONFIG.l1.l1_events_provider_api_key)
 l1_manager: L1Manager = L1Manager(
-    _l1_client, shared.get_last_proved_block_callback, shared.get_last_block
+    _l1_client, shared.get_last_proved_block_callback, shared.get_committed_block_number
 )
