@@ -126,21 +126,34 @@ function atomic_install() {
     mv -f "$tmp" "$dst"
 }
 
-# Install <binary> at <version> into a per-version --root.
-# Reuses an existing install (caches across branch swaps); stages a copy at
-# caller-requested DEST_DIR if requested; prints the absolute installed path
-# on stdout.
+# Install <binary> at <version> into a per-version --root, building it with the
+# environment assignments given after <version> (e.g. cargo profile overrides).
+# Reuses an existing install (caches across branch swaps) only if it was built
+# with the same environment; stages a copy at caller-requested DEST_DIR if
+# requested; prints the absolute installed path on stdout.
 function install_compiler_if_needed() {
     local binary_name=$1
     local version=$2
+    local build_env=("${@:3}")
     local install_root="${CARGO_TOOLS_ROOT}/${binary_name}-${version}"
     local versioned_binary="${install_root}/bin/${binary_name}"
+    # Records the environment the install was built with, so an install built
+    # with a different one (e.g. before an override was added, in a persistent
+    # CI cache) is rebuilt rather than reused.
+    local build_env_file="${install_root}/build_env"
+    local installed_build_env=""
+    if [ -f "$build_env_file" ]; then
+        installed_build_env=$(<"$build_env_file")
+    fi
 
-    if [ -x "$versioned_binary" ]; then
+    if [ -x "$versioned_binary" ] && [ "$installed_build_env" = "${build_env[*]}" ]; then
         log_step "install_compiler_binaries" "${binary_name} ${version} already installed, skipping" >&2
     else
         log_step "install_compiler_binaries" "Installing ${binary_name} ${version}..." >&2
-        cargo install --locked --root "$install_root" "$binary_name" --version "$version" >&2
+        # --force replaces an existing install that was built with a different environment.
+        env "${build_env[@]}" \
+            cargo install --locked --force --root "$install_root" "$binary_name" --version "$version" >&2
+        printf '%s' "${build_env[*]}" > "$build_env_file"
         log_step "install_compiler_binaries" "Installed ${binary_name} ${version}" >&2
     fi
 
@@ -153,7 +166,11 @@ function install_compiler_if_needed() {
 }
 
 if $INSTALL_SIERRA; then
-    install_compiler_if_needed "starknet-sierra-compile" "$SIERRA_COMPILE_VERSION"
+    # Build with overflow checks, as the cairo repo builds and tests the compiler: the crates.io
+    # package drops the workspace's `overflow-checks = true`, so a plain `cargo install` would let
+    # an integer overflow during compilation wrap silently instead of failing the compilation.
+    install_compiler_if_needed "starknet-sierra-compile" "$SIERRA_COMPILE_VERSION" \
+        CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 fi
 
 if $INSTALL_NATIVE; then
