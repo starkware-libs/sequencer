@@ -315,13 +315,22 @@ class TransactionSenderService:
 
                         shared.set_sender_current_block(block_number)
 
-                        block = await fetch_block_transactions(
-                            block_feeder,
-                            block_number,
-                            attempts=config.access_fgw_attempts,
-                            retry_backoff_seconds=config.retry_backoff_seconds,
-                            max_retry_sleep_seconds=config.max_retry_sleep_seconds,
-                        )
+                        try:
+                            block = await fetch_block_transactions(
+                                block_feeder,
+                                block_number,
+                                attempts=config.access_fgw_attempts,
+                                retry_backoff_seconds=config.retry_backoff_seconds,
+                                max_retry_sleep_seconds=config.max_retry_sleep_seconds,
+                            )
+                        except Exception as err:
+                            # Nothing restarts the producer, so a feeder outage must not end it.
+                            logger.error(
+                                f"Fetch block {block_number} failed after "
+                                f"{config.access_fgw_attempts} attempts: {err}. Retrying."
+                            )
+                            await asyncio.sleep(config.retry_backoff_seconds)
+                            continue
 
                         timestamp = block["timestamp"]
                         shared.store_fgw_block(block_number, block)
