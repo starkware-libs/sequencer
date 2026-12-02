@@ -22,6 +22,7 @@ apollo_proc_macros.workspace = true
 apollo_sierra_compilation_config.workspace = true
 async-trait.workspace = true
 cairo-lang-starknet-classes.workspace = true
+cairo-vm.workspace = true
 pretty_assertions.workspace = true
 serde_json.workspace = true
 starknet_api.workspace = true
@@ -31,6 +32,9 @@ tracing.workspace = true
 [dev-dependencies]
 apollo_compilation_utils = { workspace = true, features = ["testing"] }
 assert_matches.workspace = true
+cairo-lang-casm.workspace = true
+cairo-lang-utils.workspace = true
 expect-test.workspace = true
 mempool_test_utils.workspace = true
+num-bigint.workspace = true
 regex.workspace = true

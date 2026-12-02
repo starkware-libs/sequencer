@@ -14,6 +14,8 @@ use cairo_lang_starknet_classes::allowed_libfuncs::{
 };
 use cairo_lang_starknet_classes::casm_contract_class::CasmContractClass;
 use cairo_lang_starknet_classes::contract_class::ContractClass;
+use cairo_vm::types::instruction::{ApUpdate, Op1Addr};
+use cairo_vm::vm::decoding::decoder::decode_instruction;
 use tracing::info;
 
 use crate::constants::{BUNDLED_ALLOWED_LIBFUNCS_PATH, CAIRO_LANG_BINARY_NAME};
@@ -21,6 +23,9 @@ use crate::constants::{BUNDLED_ALLOWED_LIBFUNCS_PATH, CAIRO_LANG_BINARY_NAME};
 #[cfg(test)]
 #[path = "compiler_test.rs"]
 mod compiler_test;
+
+/// The largest `ap` update allowed in the code of a compiled class.
+pub(crate) const MAX_AP_UPDATE: u32 = 1 << 27;
 
 #[derive(Clone)]
 pub struct SierraToCasmCompiler {
@@ -65,8 +70,43 @@ impl SierraToCasmCompiler {
             additional_args,
             resource_limits,
         )?;
-        Ok(serde_json::from_slice::<CasmContractClass>(&stdout)?)
+        let casm_class = serde_json::from_slice::<CasmContractClass>(&stdout)?;
+        // TODO(Yoni): revisit this check after the next compiler upgrade.
+        validate_compiled_class(&casm_class)?;
+        Ok(casm_class)
     }
+}
+
+/// Sanity-checks the code of a compiled class.
+///
+/// The bytecode is decoded linearly from its start; constant data, which the compiler appends
+/// after the code, is decoded the same way.
+pub(crate) fn validate_compiled_class(
+    casm_class: &CasmContractClass,
+) -> Result<(), CompilationUtilError> {
+    let bytecode = &casm_class.bytecode;
+    let mut word_index = 0;
+    while let Some(word) = bytecode.get(word_index) {
+        let Some(instruction) =
+            u128::try_from(&word.value).ok().and_then(|encoded| decode_instruction(encoded).ok())
+        else {
+            word_index += 1;
+            continue;
+        };
+        if instruction.ap_update == ApUpdate::Add && instruction.op1_addr == Op1Addr::Imm {
+            if let Some(immediate) = bytecode.get(word_index + 1) {
+                let is_allowed = u128::try_from(&immediate.value)
+                    .is_ok_and(|ap_update| ap_update <= u128::from(MAX_AP_UPDATE));
+                if !is_allowed {
+                    return Err(CompilationUtilError::CompilationError(
+                        "The compiled class exceeds a supported limit.".to_owned(),
+                    ));
+                }
+            }
+        }
+        word_index += instruction.size();
+    }
+    Ok(())
 }
 
 /// The compiler flag and value selecting the configured libfunc list.
