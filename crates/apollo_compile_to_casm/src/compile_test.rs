@@ -303,8 +303,10 @@ fn faulty_contract_error_message() {
 
 #[test]
 fn memory_limit_error_message() {
+    // The limit must leave room for the compiler to load and report the failed allocation, yet be
+    // too low to compile the contract: about 8.5-10 MiB, depending on the compiler's build.
     let compiler = SierraToCasmCompiler::new(SierraCompilationConfig {
-        max_memory_usage: 8 * 1024 * 1024,
+        max_memory_usage: 9 * 1024 * 1024,
         ..SIERRA_COMPILATION_CONFIG
     });
     let contract_class = get_test_contract();
