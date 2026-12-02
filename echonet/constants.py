@@ -21,6 +21,12 @@ STATE_BLOCK_HASH_SELECTOR = "0x382d83e3"  # stateBlockHash()
 # Value to use as the end block number if none is given, large enough to not stop in the middle.
 MAX_BLOCK_NUMBER: int = 1 << 200
 
+# Mirror the blockifier's: at the start of block N it stores block N - 10's hash in the block hash
+# contract, under key N - 10.
+STORED_BLOCK_HASH_BUFFER = 10
+# Source: os_contract_addresses.block_hash_contract_address in the blockifier's versioned constants
+BLOCK_HASH_CONTRACT_ADDRESS = 0x1
+
 # Calldata marker to ignore for l2_gas mismatch diagnostics.
 IGNORED_L2_GAS_MISMATCH_ATTESTATION_CALLDATA = (
     "0x10398fe631af9ab2311840432d507bf7ef4b959ae967f1507928f5afe888a99"
