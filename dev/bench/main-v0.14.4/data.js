@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795612025683,
+  "lastUpdate": 1796298044615,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -1155,6 +1155,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1444.02244401,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "78365039+Yoni-Starkware@users.noreply.github.com",
+            "name": "Yoni",
+            "username": "Yoni-Starkware"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "268561126cf5c187bad19f2ed99f1292f0de9bed",
+          "message": "apollo_compile_to_casm: add a sanity check on compiled classes (#15343)\n\n* apollo_compile_to_casm: add a sanity check on compiled classes\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01X6L1QSw7hMtLzSSGrX4NPY\n\n* apollo_compile_to_casm: sanity-check only the reachable code of compiled classes\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01X6L1QSw7hMtLzSSGrX4NPY\n\n* apollo_compile_to_casm: revert to the linear sanity check of compiled classes\n\nThis reverts commit 6813262e0.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01X6L1QSw7hMtLzSSGrX4NPY\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T11:06:20Z",
+          "tree_id": "4270ec7ec0b8f169e94afaf5bbd94c5a7ca21fd2",
+          "url": "https://github.com/starkware-libs/sequencer/commit/268561126cf5c187bad19f2ed99f1292f0de9bed"
+        },
+        "date": 1796298044071,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 877.45851713,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1321.02140737,
             "unit": "ms"
           }
         ]
