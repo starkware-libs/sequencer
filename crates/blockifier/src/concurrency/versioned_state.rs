@@ -29,9 +29,10 @@ pub struct VersionedState<S: StateReader> {
     nonces: VersionedStorage<ContractAddress, Nonce>,
     class_hashes: VersionedStorage<ContractAddress, ClassHash>,
     compiled_class_hashes: VersionedStorage<ClassHash, CompiledClassHash>,
-    // Invariant: each key in this mapping with value equals true, appears in also in
-    // the compiled contract classes mapping. Each key with value false, sohuld not apprear
-    // in the compiled contract classes mapping.
+    // Invariant: each key in this mapping whose value is true also appears in the compiled
+    // contract classes mapping. The converse does not hold: a transaction that loads a class
+    // writes it to the compiled contract classes mapping at its own index, so that mapping can
+    // still hold a class after the write that declared it was deleted.
     declared_contracts: VersionedStorage<ClassHash, bool>,
     compiled_contract_classes: VersionedStorage<ClassHash, RunnableCompiledClass>,
 }
@@ -119,11 +120,9 @@ impl<S: StateReader> VersionedState<S> {
 
         for (&class_hash, expected_value) in &reads.declared_contracts {
             let is_declared = self.declared_contracts.read(tx_index, class_hash).expect(READ_ERR);
-            assert_eq!(
-                is_declared,
-                self.compiled_contract_classes.read(tx_index, class_hash).is_some(),
-                "The declared contracts mapping should match the compiled contract classes \
-                 mapping."
+            assert!(
+                !is_declared || self.compiled_contract_classes.read(tx_index, class_hash).is_some(),
+                "A declared class must appear in the compiled contract classes mapping."
             );
 
             if &is_declared != expected_value {
