@@ -89,8 +89,9 @@ async fn fusaka_blob_fee_sanity_check() {
     assert!(block_header.blob_fee * 1000 < base_fee_from_blobscan);
 }
 
-// A fake key, shaped like a real one.
-const FAKE_API_KEY: &str = "aBcD3fGh1jKlMn0pQrStUvWxYz012345";
+// A placeholder in the key position of provider URLs. Deliberately not shaped like a real key, so
+// secret scanners don't flag it.
+const FAKE_API_KEY: &str = "NOT-A-REAL-API-KEY";
 
 #[test]
 fn redact_urls_keeps_only_the_host() {
