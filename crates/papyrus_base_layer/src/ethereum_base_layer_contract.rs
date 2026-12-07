@@ -21,6 +21,7 @@ use apollo_config::converters::{
     serialize_duration_as_seconds,
 };
 use apollo_config::secrets::Sensitive;
+use apollo_infra_utils::url::to_safe_string;
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -369,14 +370,16 @@ impl BaseLayerContract for EthereumBaseLayerContract {
 
 #[derive(thiserror::Error, Debug)]
 pub enum EthereumBaseLayerError {
+    // Built through `From`, which removes the node URL from transport errors.
     #[error(transparent)]
-    Contract(#[from] alloy::contract::Error),
+    Contract(alloy::contract::Error),
     #[error("{0}")]
     FeeOutOfRange(alloy::primitives::ruint::FromUintError<u128>),
     #[error("timed-out while querying the L1 base layer")]
     ProviderTimeout(#[from] Elapsed),
+    // Built through `From`, which removes the node URL from transport errors.
     #[error(transparent)]
-    RpcError(#[from] RpcError<TransportErrorKind>),
+    RpcError(RpcError<TransportErrorKind>),
     #[error("{0}")]
     StarknetApiParsingError(StarknetApiError),
     #[error("calldata value exceeds felt range: {0}")]
@@ -437,6 +440,74 @@ impl PartialEq for EthereumBaseLayerError {
             }
         }
     }
+}
+
+impl From<RpcError<TransportErrorKind>> for EthereumBaseLayerError {
+    fn from(error: RpcError<TransportErrorKind>) -> Self {
+        Self::RpcError(redact_urls_in_transport_error(error))
+    }
+}
+
+impl From<alloy::contract::Error> for EthereumBaseLayerError {
+    fn from(error: alloy::contract::Error) -> Self {
+        match error {
+            alloy::contract::Error::TransportError(error) => Self::Contract(
+                alloy::contract::Error::TransportError(redact_urls_in_transport_error(error)),
+            ),
+            other => Self::Contract(other),
+        }
+    }
+}
+
+/// The HTTP client's errors carry the full node URL, and L1 providers put the API key in the URL
+/// path (e.g. `https://eth-mainnet.g.alchemy.com/v2/<key>`). These errors are logged by
+/// `#[instrument(err)]` and by the scrapers, so turn them into text with every URL reduced to its
+/// host.
+fn redact_urls_in_transport_error(
+    error: RpcError<TransportErrorKind>,
+) -> RpcError<TransportErrorKind> {
+    match error {
+        RpcError::Transport(TransportErrorKind::Custom(source)) => {
+            TransportErrorKind::custom_str(&redact_urls(&error_chain_to_string(source.as_ref())))
+        }
+        other => other,
+    }
+}
+
+/// The error's message followed by the messages of its sources, e.g. "error sending request for
+/// url (...): client error (Connect): tcp connect error: Connection refused".
+fn error_chain_to_string(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        source = cause.source();
+    }
+    text
+}
+
+/// Replaces every URL in `text` with its host, so API keys in the URL path or query are dropped.
+pub(crate) fn redact_urls(text: &str) -> String {
+    const SCHEMES: [&str; 4] = ["https://", "http://", "wss://", "ws://"];
+    let mut redacted = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = SCHEMES.iter().filter_map(|scheme| rest.find(scheme)).min() {
+        redacted.push_str(&rest[..start]);
+        let candidate = &rest[start..];
+        let end = candidate
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '"' | '\'' | '(' | ')' | '<' | '>' | ',' | '`')
+            })
+            .unwrap_or(candidate.len());
+        match Url::parse(&candidate[..end]) {
+            Ok(url) => redacted.push_str(&to_safe_string(&url)),
+            Err(_) => redacted.push_str("<unparsable url>"),
+        }
+        rest = &candidate[end..];
+    }
+    redacted.push_str(rest);
+    redacted
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
