@@ -488,19 +488,22 @@ fn error_chain_to_string(error: &(dyn std::error::Error + 'static)) -> String {
     text
 }
 
-/// Replaces every URL in `text` with its host, so API keys in the URL path or query are dropped.
+/// The longest URL, in bytes, that `redact_urls` reads. A longer run without whitespace is cut.
+const MAX_URL_LEN: usize = 4096;
+
+/// Replaces every http, https, ws or wss URL in `text` with its host, so credentials in the URL
+/// (user info, path or query) are dropped.
+///
+/// A URL runs from its scheme to the next whitespace, minus trailing punctuation. A quote or
+/// bracket inside it (e.g., in a password) therefore can't end it early and leave the rest, with
+/// the key, in the text. Text glued to a URL without whitespace is dropped with it.
 pub(crate) fn redact_urls(text: &str) -> String {
-    const SCHEMES: [&str; 4] = ["https://", "http://", "wss://", "ws://"];
     let mut redacted = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(start) = SCHEMES.iter().filter_map(|scheme| rest.find(scheme)).min() {
+    while let Some(start) = find_url_start(rest) {
         redacted.push_str(&rest[..start]);
         let candidate = &rest[start..];
-        let end = candidate
-            .find(|c: char| {
-                c.is_whitespace() || matches!(c, '"' | '\'' | '(' | ')' | '<' | '>' | ',' | '`')
-            })
-            .unwrap_or(candidate.len());
+        let end = url_end(candidate);
         match Url::parse(&candidate[..end]) {
             Ok(url) => redacted.push_str(&to_safe_string(&url)),
             Err(_) => redacted.push_str("<unparsable url>"),
@@ -509,6 +512,40 @@ pub(crate) fn redact_urls(text: &str) -> String {
     }
     redacted.push_str(rest);
     redacted
+}
+
+/// Returns the byte offset of the next http, https, ws or wss URL in `text`. Looks for "://" and
+/// then at the scheme before it, so the text is scanned once however many URLs it holds.
+fn find_url_start(text: &str) -> Option<usize> {
+    const SCHEMES: [&str; 4] = ["https", "http", "wss", "ws"];
+    let mut from = 0;
+    while let Some(offset) = text[from..].find("://") {
+        let separator = from + offset;
+        let before = &text.as_bytes()[..separator];
+        let scheme = SCHEMES.into_iter().find(|scheme| {
+            before.len() >= scheme.len()
+                && before[before.len() - scheme.len()..].eq_ignore_ascii_case(scheme.as_bytes())
+        });
+        if let Some(scheme) = scheme {
+            return Some(separator - scheme.len());
+        }
+        from = separator + "://".len();
+    }
+    None
+}
+
+/// Returns where the URL at the start of `candidate` ends: at the next whitespace (or after
+/// `MAX_URL_LEN` bytes), minus trailing punctuation that usually follows a URL in text.
+fn url_end(candidate: &str) -> usize {
+    let word_end = candidate
+        .char_indices()
+        .find(|(index, c)| c.is_whitespace() || *index >= MAX_URL_LEN)
+        .map_or(candidate.len(), |(index, _)| index);
+    candidate[..word_end]
+        .trim_end_matches(|c: char| {
+            matches!(c, '"' | '\'' | '(' | ')' | '<' | '>' | ',' | '.' | ';' | ']' | '}' | '`')
+        })
+        .len()
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

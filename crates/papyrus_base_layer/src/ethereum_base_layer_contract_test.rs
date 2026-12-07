@@ -112,10 +112,42 @@ fn redact_urls_keeps_only_the_host() {
         ),
         ("no url here".to_string(), "no url here".to_string()),
         ("broken https:// url".to_string(), "broken <unparsable url> url".to_string()),
+        // A quote is legal in user info, and must not end the URL before the key.
+        (
+            format!("connecting to https://user:pa'ss@eth-mainnet.g.alchemy.com/v2/{FAKE_API_KEY}"),
+            "connecting to eth-mainnet.g.alchemy.com".to_string(),
+        ),
+        // Neither may a bracket in the path.
+        (
+            format!("url https://my-node.quiknode.pro/x(y/{FAKE_API_KEY}/ closed"),
+            "url my-node.quiknode.pro closed".to_string(),
+        ),
+        // A URL that can't be parsed is dropped up to the next whitespace.
+        (
+            format!("https://[not-a-host]/v2/{FAKE_API_KEY}, retrying"),
+            "<unparsable url>, retrying".to_string(),
+        ),
+        // Trailing punctuation stays; text glued to a URL is dropped with it.
+        (format!("Using {alchemy_url}."), "Using eth-mainnet.g.alchemy.com.".to_string()),
+        (format!("{alchemy_url},{quicknode_url}"), "eth-mainnet.g.alchemy.com".to_string()),
+        (
+            format!("HTTPS://eth-mainnet.g.alchemy.com/v2/{FAKE_API_KEY}"),
+            "eth-mainnet.g.alchemy.com".to_string(),
+        ),
+        ("ftp://example.com/file".to_string(), "ftp://example.com/file".to_string()),
     ];
     for (text, expected) in cases {
-        assert_eq!(redact_urls(&text), expected);
+        let redacted = redact_urls(&text);
+        assert_eq!(redacted, expected);
+        assert!(!redacted.contains(FAKE_API_KEY), "the API key leaked: {redacted}");
     }
+}
+
+#[test]
+fn redact_urls_scans_long_text_once() {
+    // Many URLs of one scheme: looking for each scheme from scratch per URL is quadratic.
+    let text = "http://example.com/a ".repeat(20_000);
+    assert_eq!(redact_urls(&text), "example.com ".repeat(20_000));
 }
 
 #[test]
