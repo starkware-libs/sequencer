@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795359750965,
+  "lastUpdate": 1796643788765,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -8329,6 +8329,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1384.08053147,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asaf@starkware.co",
+            "name": "asaf-sw",
+            "username": "asaf-sw"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "690cc6a84045528a2285e74a9ec339bb02b58c9b",
+          "message": "workspace: bump snow to 0.9.7 and ignore RUSTSEC-2026-0620 (#15344)\n\ncargo-deny fails on every PR since RUSTSEC-2026-0626 (snow) and RUSTSEC-2026-0620\n(curve25519-dalek) landed. snow 0.9.7 is the semver-compatible patched release. The\ncurve25519-dalek fix needs 5.1.0, which the libp2p 0.56 chain does not accept, so that\nadvisory is ignored until libp2p moves.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-07T11:18:39Z",
+          "tree_id": "5e9d3cb7a17cd47ccbb6dc3b0faede0fa7bf9a1d",
+          "url": "https://github.com/starkware-libs/sequencer/commit/690cc6a84045528a2285e74a9ec339bb02b58c9b"
+        },
+        "date": 1796643788142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 1152.560164,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1909.3866505,
             "unit": "ms"
           }
         ]
