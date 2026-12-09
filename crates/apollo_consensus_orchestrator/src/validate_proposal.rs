@@ -77,7 +77,6 @@ pub(crate) struct ProposalInitValidation {
     pub height: BlockNumber,
     pub block_timestamp_window_seconds: u64,
     pub previous_proposal_init: Option<PreviousProposalInitInfo>,
-    pub l1_da_mode: L1DataAvailabilityMode,
     pub l2_gas_price_fri: GasPrice,
     pub starknet_version: StarknetVersion,
     /// fee_actual from the sliding window. `None` until the window has accumulated
@@ -315,8 +314,19 @@ async fn is_proposal_init_valid(
             ),
         ));
     }
+    // Calldata data availability is not supported, so `Blob` is the only valid mode.
+    if init_proposed.l1_da_mode != L1DataAvailabilityMode::Blob {
+        return Err(ValidateProposalError::InvalidProposalInit(
+            init_proposed.clone(),
+            proposal_init_validation.clone(),
+            format!(
+                "l1_da_mode mismatch: expected={:?}, proposed={:?}",
+                L1DataAvailabilityMode::Blob,
+                init_proposed.l1_da_mode
+            ),
+        ));
+    }
     if !(init_proposed.height == proposal_init_validation.height
-        && init_proposed.l1_da_mode == proposal_init_validation.l1_da_mode
         && init_proposed.l2_gas_price_fri == proposal_init_validation.l2_gas_price_fri)
     {
         return Err(ValidateProposalError::InvalidProposalInit(

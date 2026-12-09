@@ -490,7 +490,6 @@ pub(crate) struct TestProposalBuildArguments {
     pub deps: TestDeps,
     pub batcher_deadline: DateTime,
     pub build_param: BuildParam,
-    pub l1_da_mode: L1DataAvailabilityMode,
     pub stream_sender: StreamSender,
     pub gas_price_params: GasPriceParams,
     pub valid_proposals: Arc<Mutex<BuiltProposals>>,
@@ -515,7 +514,6 @@ impl From<TestProposalBuildArguments> for ProposalBuildArguments {
             deps: args.deps.into(),
             batcher_deadline: args.batcher_deadline,
             build_param: args.build_param,
-            l1_da_mode: args.l1_da_mode,
             stream_sender: args.stream_sender,
             gas_price_params: args.gas_price_params,
             valid_proposals: args.valid_proposals,
@@ -548,7 +546,6 @@ pub(crate) fn create_proposal_build_arguments()
     let retrospective_block_hash_deadline = time_now + TIMEOUT.mul_f32(0.1);
     let retrospective_block_hash_retry_interval_millis = Duration::from_millis(25);
     let build_param = BuildParam::default();
-    let l1_da_mode = L1DataAvailabilityMode::Calldata;
     let (proposal_sender, proposal_receiver) = mpsc::channel::<ProposalPart>(CHANNEL_SIZE);
     let stream_sender = StreamSender { proposal_sender };
     let context_config = ContextConfig::default();
@@ -569,7 +566,6 @@ pub(crate) fn create_proposal_build_arguments()
             deps,
             batcher_deadline,
             build_param,
-            l1_da_mode,
             stream_sender,
             gas_price_params,
             valid_proposals,

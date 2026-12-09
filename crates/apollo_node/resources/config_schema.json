@@ -2889,11 +2889,6 @@
     "privacy": "Public",
     "value": false
   },
-  "consensus_manager_config.context_config.static_config.l1_da_mode": {
-    "description": "The data availability mode, true: Blob, false: Calldata.",
-    "privacy": "Public",
-    "value": true
-  },
   "consensus_manager_config.context_config.static_config.proposal_buffer_size": {
     "description": "The buffer size for streaming outbound proposals.",
     "privacy": "Public",

@@ -162,9 +162,6 @@ pub struct ContextStaticConfig {
     pub chain_id: ChainId,
     /// Maximum allowed deviation (seconds) of a proposed block's timestamp from the current time.
     pub block_timestamp_window_seconds: u64,
-    /// The data availability mode, true: Blob, false: Calldata.
-    #[validate(custom(function = "validate_l1_da_mode_is_blob"))]
-    pub l1_da_mode: bool,
     /// The address of the contract that builds the block.
     pub builder_address: ContractAddress,
     // When validating a proposal the Context is responsible for timeout handling. The Batcher
@@ -209,12 +206,6 @@ impl SerializeConfig for ContextStaticConfig {
                 &self.block_timestamp_window_seconds,
                 "Maximum allowed deviation (seconds) of a proposed block's timestamp from the \
                  current time.",
-                ParamPrivacyInput::Public,
-            ),
-            ser_param(
-                "l1_da_mode",
-                &self.l1_da_mode,
-                "The data availability mode, true: Blob, false: Calldata.",
                 ParamPrivacyInput::Public,
             ),
             ser_param(
@@ -277,7 +268,6 @@ impl Default for ContextStaticConfig {
             proposal_buffer_size: 100,
             chain_id: ChainId::Mainnet,
             block_timestamp_window_seconds: 1,
-            l1_da_mode: true,
             builder_address: ContractAddress::default(),
             validate_proposal_margin_millis: Duration::from_millis(10_000),
             build_proposal_time_ratio_for_retrospective_block_hash: 0.7,
@@ -287,14 +277,6 @@ impl Default for ContextStaticConfig {
             send_empty_state_commitment_infos_only: false,
         }
     }
-}
-
-fn validate_l1_da_mode_is_blob(l1_da_mode: &bool) -> Result<(), validator::ValidationError> {
-    if !*l1_da_mode {
-        return Err(validator::ValidationError::new("l1_da_mode must be true (Blob)")
-            .with_message("Calldata data availability is not supported.".into()));
-    }
-    Ok(())
 }
 
 /// Dynamic configuration for the Context struct.

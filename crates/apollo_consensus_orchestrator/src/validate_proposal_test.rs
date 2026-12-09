@@ -111,7 +111,6 @@ fn create_proposal_validate_arguments()
         height: BlockNumber(0),
         block_timestamp_window_seconds: 60,
         previous_proposal_init: None,
-        l1_da_mode: L1DataAvailabilityMode::Blob,
         l2_gas_price_fri: VersionedConstants::latest_constants().min_gas_price,
         starknet_version: StarknetVersion::LATEST,
         fee_actual: None,
@@ -333,6 +332,21 @@ async fn invalid_proposal_init() {
 
     let res = validate_proposal(proposal_args.into()).await;
     assert!(matches!(res, Err(ValidateProposalError::InvalidProposalInit(_, _, _))));
+}
+
+#[tokio::test]
+async fn calldata_l1_da_mode_proposal_init_is_rejected() {
+    let (mut proposal_args, mut content_sender) = create_proposal_validate_arguments();
+
+    proposal_args.init.l1_da_mode = L1DataAvailabilityMode::Calldata;
+    content_sender.send(ProposalPart::Init(proposal_args.init.clone())).await.unwrap();
+
+    let res = validate_proposal(proposal_args.into()).await;
+    assert_matches!(
+        res,
+        Err(ValidateProposalError::InvalidProposalInit(_, _, error_message))
+            if error_message.contains("l1_da_mode mismatch")
+    );
 }
 
 #[derive(Copy, Clone, Debug)]
