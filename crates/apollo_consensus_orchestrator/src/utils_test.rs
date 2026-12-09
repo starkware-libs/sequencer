@@ -7,6 +7,7 @@ use assert_matches::assert_matches;
 use blockifier::abi::constants::STORED_BLOCK_HASH_BUFFER;
 use rstest::rstest;
 use starknet_api::block::{BlockHash, BlockHashAndNumber, BlockNumber};
+use starknet_api::data_availability::L1DataAvailabilityMode;
 use starknet_types_core::felt::Felt;
 
 use crate::build_proposal::ProposalBuildArguments;
@@ -50,7 +51,7 @@ async fn get_proposal_init(args: &ProposalBuildArguments) -> ProposalInit {
         proposer: args.build_param.proposer,
         timestamp,
         builder: args.builder_address,
-        l1_da_mode: args.l1_da_mode,
+        l1_da_mode: L1DataAvailabilityMode::Blob,
         l2_gas_price_fri: args.l2_gas_price,
         l1_gas_price_wei: l1_prices_wei.l1_gas_price,
         l1_data_gas_price_wei: l1_prices_wei.l1_data_gas_price,

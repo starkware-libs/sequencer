@@ -64,7 +64,6 @@ use starknet_api::block::{
 use starknet_api::block_hash::block_hash_calculator::BlockHeaderCommitments;
 use starknet_api::consensus_transaction::InternalConsensusTransaction;
 use starknet_api::core::SequencerContractAddress;
-use starknet_api::data_availability::L1DataAvailabilityMode;
 use starknet_api::execution_resources::GasAmount;
 use starknet_api::state::ThinStateDiff;
 use starknet_api::transaction::TransactionHash;
@@ -266,7 +265,6 @@ pub struct SequencerConsensusContext {
     // Stores proposals for future rounds until the round is reached.
     queued_proposals: BTreeMap<Round, (ValidationParams, oneshot::Sender<ProposalCommitment>)>,
     l2_gas_price: GasPrice,
-    l1_da_mode: L1DataAvailabilityMode,
     previous_proposal_init: Option<PreviousProposalInitInfo>,
     /// fee_proposals window. `None` = pre-V0_14_3.
     fee_proposals_window: BTreeMap<BlockNumber, Option<GasPrice>>,
@@ -307,11 +305,6 @@ enum ReproposeError {
 impl SequencerConsensusContext {
     pub fn new(config: ContextConfig, deps: SequencerConsensusContextDeps) -> Self {
         register_metrics();
-        assert!(
-            config.static_config.l1_da_mode,
-            "l1_da_mode must be true (Blob): Calldata data availability is not supported."
-        );
-        let l1_da_mode = L1DataAvailabilityMode::Blob;
         Self {
             config,
             deps,
@@ -322,7 +315,6 @@ impl SequencerConsensusContext {
             active_proposal: None,
             queued_proposals: BTreeMap::new(),
             l2_gas_price: VersionedConstants::latest_constants().min_gas_price,
-            l1_da_mode,
             previous_proposal_init: None,
             fee_proposals_window: BTreeMap::new(),
         }
@@ -577,7 +569,6 @@ impl SequencerConsensusContext {
                 .static_config
                 .block_timestamp_window_seconds,
             previous_proposal_init: self.previous_proposal_init.clone(),
-            l1_da_mode: self.l1_da_mode,
             l2_gas_price_fri: self
                 .config
                 .dynamic_config
@@ -1018,7 +1009,6 @@ impl ConsensusContext for SequencerConsensusContext {
             deps: self.deps.clone(),
             batcher_deadline,
             build_param,
-            l1_da_mode: self.l1_da_mode,
             stream_sender,
             gas_price_params,
             valid_proposals: Arc::clone(&self.valid_proposals),
