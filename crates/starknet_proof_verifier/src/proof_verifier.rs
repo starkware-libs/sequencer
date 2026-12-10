@@ -1,5 +1,6 @@
 //! Proof verification using privacy_circuit_verify.
 
+use std::panic::{catch_unwind, UnwindSafe};
 use std::sync::Arc;
 
 use apollo_sizeof::SizeOf;
@@ -24,6 +25,8 @@ pub enum VerifyProofError {
     ProofFactsTooShort { length: usize },
     #[error("Proof verification failed: {0}")]
     Verification(String),
+    #[error("Proof verifier panicked.")]
+    VerifierPanicked,
 }
 
 impl PartialEq for VerifyProofError {
@@ -36,6 +39,7 @@ impl PartialEq for VerifyProofError {
                 Self::InvalidProofVersion { actual: act_r },
             ) => act_l == act_r,
             (Self::Verification(lhs), Self::Verification(rhs)) => lhs == rhs,
+            (Self::VerifierPanicked, Self::VerifierPanicked) => true,
             (Self::ProofFactsTooShort { length: l }, Self::ProofFactsTooShort { length: r }) => {
                 l == r
             }
@@ -150,18 +154,31 @@ pub fn verify_proof(proof_facts: ProofFacts, proof: Proof) -> Result<(), VerifyP
                 proof: proof_bytes,
                 output_preimage,
             };
-            privacy_circuit_verify_v1::verify_recursive_circuit(&proof_output)
-                .map_err(|e| VerifyProofError::Verification(e.to_string()))?;
+            catch_verifier_panic(|| {
+                privacy_circuit_verify_v1::verify_recursive_circuit(&proof_output)
+            })?
+            .map_err(|e| VerifyProofError::Verification(e.to_string()))?;
         }
         ProofVersion::V2 => {
             let proof_output = privacy_circuit_verify_v2::PrivacyProofOutput {
                 proof: proof_bytes,
                 output_preimage,
             };
-            privacy_circuit_verify_v2::verify_recursive_circuit(&proof_output)
-                .map_err(|e| VerifyProofError::Verification(e.to_string()))?;
+            catch_verifier_panic(|| {
+                privacy_circuit_verify_v2::verify_recursive_circuit(&proof_output)
+            })?
+            .map_err(|e| VerifyProofError::Verification(e.to_string()))?;
         }
     }
 
     Ok(())
+}
+
+/// Runs an external circuit verifier, converting a panic in it into
+/// [`VerifyProofError::VerifierPanicked`].
+///
+/// Relies on `panic = "unwind"` (the default): under `panic = "abort"` the process aborts before
+/// the panic can be caught.
+fn catch_verifier_panic<T>(verify: impl FnOnce() -> T + UnwindSafe) -> Result<T, VerifyProofError> {
+    catch_unwind(verify).map_err(|_| VerifyProofError::VerifierPanicked)
 }
