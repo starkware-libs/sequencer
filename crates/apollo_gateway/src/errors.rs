@@ -91,6 +91,10 @@ pub enum StatelessTransactionValidatorError {
         "Client-side proof is too large: size {proof_size} (maximum allowed: {max_proof_size})."
     )]
     ProofTooLarge { proof_size: usize, max_proof_size: usize },
+    #[error(
+        "Client-side proof is too small: size {proof_size} (minimum allowed: {min_proof_size})."
+    )]
+    ProofTooSmall { proof_size: usize, min_proof_size: usize },
     #[error("Proof version {proof_version} is not accepted by this gateway.")]
     ProofVersionNotAllowed { proof_version: ProofVersion },
 }
@@ -118,6 +122,7 @@ impl From<StatelessTransactionValidatorError> for GatewaySpecError {
             | StatelessTransactionValidatorError::ClientSideProvingNotAllowed
             | StatelessTransactionValidatorError::ProofFactsAndProofConsistency { .. }
             | StatelessTransactionValidatorError::ProofTooLarge { .. }
+            | StatelessTransactionValidatorError::ProofTooSmall { .. }
             | StatelessTransactionValidatorError::ProofVersionNotAllowed { .. } => {
                 GatewaySpecError::ValidationFailure { data: e.to_string() }
             }
@@ -204,6 +209,9 @@ impl From<StatelessTransactionValidatorError> for StarknetError {
             }
             StatelessTransactionValidatorError::ProofTooLarge { .. } => {
                 StarknetErrorCode::UnknownErrorCode("StarknetErrorCode.PROOF_TOO_LARGE".to_string())
+            }
+            StatelessTransactionValidatorError::ProofTooSmall { .. } => {
+                StarknetErrorCode::UnknownErrorCode("StarknetErrorCode.PROOF_TOO_SMALL".to_string())
             }
             StatelessTransactionValidatorError::ProofVersionNotAllowed { .. } => {
                 StarknetErrorCode::UnknownErrorCode(

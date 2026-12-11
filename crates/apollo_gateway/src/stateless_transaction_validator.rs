@@ -321,6 +321,13 @@ impl StatelessTransactionValidator {
                 max_proof_size: self.config.max_proof_size,
             });
         }
+        // An empty proof means the transaction carries no proof.
+        if proof_size > 0 && proof_size < self.config.min_proof_size {
+            return Err(StatelessTransactionValidatorError::ProofTooSmall {
+                proof_size,
+                min_proof_size: self.config.min_proof_size,
+            });
+        }
         Ok(())
     }
 
