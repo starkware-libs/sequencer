@@ -99,6 +99,11 @@ pub enum GatewayAddTxFailureReason {
     MaxGasAmountTooHigh,
     NonceTooLarge,
     BlockedTransactionType,
+    ClientSideProvingNotAllowed,
+    ProofFactsAndProofConsistency,
+    ProofTooLarge,
+    ProofTooSmall,
+    ProofVersionNotAllowed,
     InternalError,
     UnknownStarknetError,
 }
@@ -234,6 +239,16 @@ fn map_starknet_error_to_gateway_add_tx_failure_reason(
                 GatewayAddTxFailureReason::MaxGasAmountTooHigh
             } else if s.contains("NONCE_TOO_LARGE") {
                 GatewayAddTxFailureReason::NonceTooLarge
+            } else if s.contains("CLIENT_SIDE_PROVING_NOT_ALLOWED") {
+                GatewayAddTxFailureReason::ClientSideProvingNotAllowed
+            } else if s.contains("PROOF_FACTS_AND_PROOF_CONSISTENCY") {
+                GatewayAddTxFailureReason::ProofFactsAndProofConsistency
+            } else if s.contains("PROOF_TOO_LARGE") {
+                GatewayAddTxFailureReason::ProofTooLarge
+            } else if s.contains("PROOF_TOO_SMALL") {
+                GatewayAddTxFailureReason::ProofTooSmall
+            } else if s.contains("PROOF_VERSION_NOT_ALLOWED") {
+                GatewayAddTxFailureReason::ProofVersionNotAllowed
             } else if s.contains("InternalError") {
                 GatewayAddTxFailureReason::InternalError
             } else {

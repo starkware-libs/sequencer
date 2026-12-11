@@ -261,7 +261,10 @@ impl<
         }
 
         // Perform stateless validations.
-        self.stateless_tx_validator.validate(&tx)?;
+        self.stateless_tx_validator
+            .validate(&tx)
+            .map_err(StarknetError::from)
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
 
         let tx_signature = tx.signature().clone();
 
@@ -293,8 +296,10 @@ impl<
             None
         };
 
-        let (internal_tx, executable_tx, proof_data) =
-            self.convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature).await?;
+        let (internal_tx, executable_tx, proof_data) = self
+            .convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature)
+            .await
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
         drop(compilation_permit);
         drop(verification_permit);
 

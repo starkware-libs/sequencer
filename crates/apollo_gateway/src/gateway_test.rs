@@ -75,7 +75,7 @@ use starknet_api::test_utils::{
     CHAIN_ID_FOR_TESTS,
     VALID_ACCOUNT_BALANCE,
 };
-use starknet_api::transaction::fields::{Proof, ProofFacts, TransactionSignature};
+use starknet_api::transaction::fields::{Proof, ProofFacts, ProofVersion, TransactionSignature};
 use starknet_api::transaction::TransactionHash;
 use starknet_api::{
     contract_address,
@@ -95,14 +95,17 @@ use crate::errors::{GatewayResult, StatelessTransactionValidatorError};
 use crate::gateway::GenericGateway;
 use crate::metrics::{
     register_metrics,
+    GatewayAddTxFailureReason,
     GatewayMetricHandle,
     SourceLabelValue,
+    GATEWAY_ADD_TX_FAILURE,
     GATEWAY_ADD_TX_LATENCY,
     GATEWAY_PRIVATE_TRANSACTIONS_RECEIVED,
     GATEWAY_PROOF_ARCHIVE_WRITE_FAILURE,
     GATEWAY_TRANSACTIONS_FAILED,
     GATEWAY_TRANSACTIONS_RECEIVED,
     GATEWAY_TRANSACTIONS_SENT_TO_MEMPOOL,
+    LABEL_NAME_ADD_TX_FAILURE_REASON,
     LABEL_NAME_SOURCE,
     LABEL_NAME_TX_TYPE,
 };
@@ -685,6 +688,11 @@ async fn test_add_tx_fails_when_proof_verification_fails(mut mock_dependencies: 
         metric_handle_for_queries.get_metric_value(GATEWAY_TRANSACTIONS_FAILED, &metrics),
         1
     );
+    GATEWAY_ADD_TX_FAILURE.assert_eq(
+        &metrics,
+        1,
+        &[(LABEL_NAME_ADD_TX_FAILURE_REASON, GatewayAddTxFailureReason::InvalidProof.into())],
+    );
 
     // Assert the error is an internal error due to proof verification failure.
     let error = result.unwrap_err();
@@ -1050,24 +1058,63 @@ async fn add_tx_returns_error_when_extract_state_nonce_and_run_validations_fails
 }
 
 #[rstest]
-#[tokio::test]
-async fn stateless_transaction_validator_error(mut mock_dependencies: MockDependencies) {
-    let arbitrary_validation_error = Err(StatelessTransactionValidatorError::SignatureTooLong {
+#[case::signature_too_long(
+    StatelessTransactionValidatorError::SignatureTooLong {
         signature_length: 5001,
         max_signature_length: 4000,
-    });
-    let error_code =
-        StarknetErrorCode::UnknownErrorCode("StarknetErrorCode.SIGNATURE_TOO_LONG".into());
+    },
+    "StarknetErrorCode.SIGNATURE_TOO_LONG",
+    GatewayAddTxFailureReason::SignatureTooLong
+)]
+#[case::client_side_proving_not_allowed(
+    StatelessTransactionValidatorError::ClientSideProvingNotAllowed,
+    "StarknetErrorCode.CLIENT_SIDE_PROVING_NOT_ALLOWED",
+    GatewayAddTxFailureReason::ClientSideProvingNotAllowed
+)]
+#[case::proof_facts_and_proof_consistency(
+    StatelessTransactionValidatorError::ProofFactsAndProofConsistency {
+        has_proof_facts: true,
+        has_proof: false,
+    },
+    "StarknetErrorCode.PROOF_FACTS_AND_PROOF_CONSISTENCY",
+    GatewayAddTxFailureReason::ProofFactsAndProofConsistency
+)]
+#[case::proof_too_large(
+    StatelessTransactionValidatorError::ProofTooLarge { proof_size: 480001, max_proof_size: 480000 },
+    "StarknetErrorCode.PROOF_TOO_LARGE",
+    GatewayAddTxFailureReason::ProofTooLarge
+)]
+#[case::proof_too_small(
+    StatelessTransactionValidatorError::ProofTooSmall { proof_size: 49999, min_proof_size: 50000 },
+    "StarknetErrorCode.PROOF_TOO_SMALL",
+    GatewayAddTxFailureReason::ProofTooSmall
+)]
+#[case::proof_version_not_allowed(
+    StatelessTransactionValidatorError::ProofVersionNotAllowed { proof_version: ProofVersion::V1 },
+    "StarknetErrorCode.PROOF_VERSION_NOT_ALLOWED",
+    GatewayAddTxFailureReason::ProofVersionNotAllowed
+)]
+#[tokio::test]
+async fn stateless_transaction_validator_error(
+    mut mock_dependencies: MockDependencies,
+    #[case] validation_error: StatelessTransactionValidatorError,
+    #[case] error_code: &str,
+    #[case] failure_reason: GatewayAddTxFailureReason,
+) {
+    let error_code = StarknetErrorCode::UnknownErrorCode(error_code.into());
     let mut mock_stateless_transaction_validator = MockStatelessTransactionValidatorTrait::new();
-    mock_stateless_transaction_validator
-        .expect_validate()
-        .return_once(|_| arbitrary_validation_error);
+    mock_stateless_transaction_validator.expect_validate().return_once(|_| Err(validation_error));
     mock_dependencies.mock_stateless_transaction_validator = mock_stateless_transaction_validator;
-    let gateway = mock_dependencies.gateway();
-    let result = gateway.add_tx(invoke_args().get_rpc_tx(), None).await;
+    let AddTxResults { result, metrics, .. } =
+        run_add_tx_and_extract_metrics(mock_dependencies, &invoke_args(), None).await;
 
     assert!(result.is_err());
     assert_eq!(result.unwrap_err().code, error_code);
+    GATEWAY_ADD_TX_FAILURE.assert_eq(
+        &metrics,
+        1,
+        &[(LABEL_NAME_ADD_TX_FAILURE_REASON, failure_reason.into())],
+    );
 }
 
 #[rstest]
