@@ -139,6 +139,9 @@ pub struct GenericGateway<
     // Bounds the number of concurrent Sierra-to-CASM compilations triggered by declare
     // transactions. Shared across all clones of the gateway so the limit is process-global.
     declare_compilation_semaphore: Arc<Semaphore>,
+    // Bounds the number of concurrent proof verifications triggered by transactions carrying a
+    // proof. Shared across all clones of the gateway so the limit is process-global.
+    proof_verification_semaphore: Arc<Semaphore>,
 }
 
 impl<
@@ -162,6 +165,8 @@ impl<
     ) -> Self {
         let declare_compilation_semaphore =
             Arc::new(Semaphore::new(config.static_config.max_concurrent_declare_compilations));
+        let proof_verification_semaphore =
+            Arc::new(Semaphore::new(config.static_config.max_concurrent_proof_verifications));
         Self {
             config: Arc::new(config.clone()),
             stateless_tx_validator,
@@ -177,6 +182,7 @@ impl<
             transaction_converter,
             proof_archive_writer,
             declare_compilation_semaphore,
+            proof_verification_semaphore,
         }
     }
 }
@@ -272,9 +278,25 @@ impl<
             None
         };
 
+        // Each proof verification holds a large amount of memory. Reject transactions carrying a
+        // proof if there are too many proofs being verified in parallel. Conversion awaits the
+        // verification to completion, so holding the permit across it bounds the running
+        // verifications; this relies on `add_tx` not being cancelled mid-flight, which holds
+        // because the component server runs each request to completion in its own task.
+        let verification_permit = if has_proof_to_verify(&tx) {
+            Some(self.proof_verification_semaphore.try_acquire().map_err(|_| {
+                let error = StarknetError::too_many_concurrent_proof_verifications();
+                metric_counters.record_add_tx_failure(&error);
+                error
+            })?)
+        } else {
+            None
+        };
+
         let (internal_tx, executable_tx, proof_data) =
             self.convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature).await?;
         drop(compilation_permit);
+        drop(verification_permit);
 
         let mut stateful_transaction_validator = self
             .stateful_tx_validator_factory
@@ -509,6 +531,17 @@ impl<
 
         Ok(Some((handle.proof_facts, handle.proof)))
     }
+}
+
+// Whether the transaction converter will verify a proof for this transaction. Stateless validation
+// has already rejected a proof without proof facts (and vice versa), except that in Echonet mode a
+// replayed invoke keeps its proof facts without a proof, and the converter skips verifying it.
+fn has_proof_to_verify(tx: &RpcTransaction) -> bool {
+    matches!(
+        tx,
+        RpcTransaction::Invoke(RpcInvokeTransaction::V3(invoke_tx))
+            if !invoke_tx.proof_facts.is_empty() && !invoke_tx.proof.is_empty()
+    )
 }
 
 // Fetches the replayed network's Starknet version from the recorder.
