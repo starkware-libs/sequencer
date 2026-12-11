@@ -88,6 +88,8 @@ use starknet_proof_verifier::VerifyProofError;
 use starknet_types_core::felt::Felt;
 use strum::VariantNames;
 use tempfile::TempDir;
+use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 use crate::errors::{GatewayResult, StatelessTransactionValidatorError};
 use crate::gateway::GenericGateway;
@@ -349,6 +351,36 @@ fn setup_transaction_converter_mock_with_failed_verification(
     // Note: Unlike in the successful case, we don't set up
     // expect_convert_internal_rpc_tx_to_executable_tx because the verification failure will
     // cause an early return before that conversion happens.
+}
+
+fn failed_proof_verification() -> Result<(), TransactionConverterError> {
+    Err(TransactionConverterError::ProofVerificationError(VerifyProofError::Verification(
+        "test error".to_string(),
+    )))
+}
+
+/// Builds the verification handle the transaction converter returns for an invoke carrying a proof,
+/// with `verification_task` standing in for the proof verification.
+fn proof_verification_handle(
+    rpc_tx: RpcTransaction,
+    verification_task: JoinHandle<Result<(), TransactionConverterError>>,
+) -> VerificationHandle {
+    let RpcTransaction::Invoke(RpcInvokeTransaction::V3(invoke_tx)) = rpc_tx else {
+        panic!("Expected an invoke transaction carrying a proof, got: {rpc_tx:?}");
+    };
+    VerificationHandle {
+        proof_facts: invoke_tx.proof_facts,
+        proof: invoke_tx.proof,
+        verification_task,
+    }
+}
+
+/// Replaces the fixture's single-call stateless validator mock with one that accepts repeated
+/// calls, for tests that submit several transactions to the same gateway.
+fn allow_repeated_stateless_validation(mock_dependencies: &mut MockDependencies) {
+    let mut mock_stateless_transaction_validator = MockStatelessTransactionValidatorTrait::new();
+    mock_stateless_transaction_validator.expect_validate().returning(|_| Ok(()));
+    mock_dependencies.mock_stateless_transaction_validator = mock_stateless_transaction_validator;
 }
 
 fn check_positive_add_tx_result(tx_args: impl TestingTxArgs, result: GatewayOutput) {
@@ -759,6 +791,106 @@ async fn test_declare_compilation_concurrency_limit(mut mock_dependencies: MockD
     let _ = first_declare_task.await;
 }
 
+#[rstest]
+#[tokio::test]
+async fn test_proof_verification_concurrency_limit(mut mock_dependencies: MockDependencies) {
+    mock_dependencies.config.static_config.max_concurrent_proof_verifications = 1;
+    allow_repeated_stateless_validation(&mut mock_dependencies);
+
+    // The first transaction's proof verification holds the single permit until the test releases
+    // it: `verification_started_sender` signals that the verification is running, and it then
+    // waits on `release_verification_receiver`. The verification fails so the first transaction
+    // short-circuits instead of running the full admission path.
+    let tx_args = invoke_args_with_client_side_proving();
+    let internal_tx = tx_args.get_internal_tx();
+    let (verification_started_sender, verification_started_receiver) = oneshot::channel();
+    let (release_verification_sender, release_verification_receiver) = oneshot::channel::<()>();
+    mock_dependencies
+        .mock_transaction_converter
+        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .once()
+        .return_once(move |rpc_tx| {
+            let verification_task = tokio::spawn(async move {
+                verification_started_sender.send(()).unwrap();
+                release_verification_receiver.await.unwrap();
+                failed_proof_verification()
+            });
+            Ok((internal_tx, Some(proof_verification_handle(rpc_tx, verification_task))))
+        });
+
+    let gateway = Arc::new(mock_dependencies.gateway());
+
+    let first_tx_task = {
+        let gateway = gateway.clone();
+        let rpc_tx = tx_args.get_rpc_tx();
+        tokio::spawn(async move { gateway.add_tx(rpc_tx, None).await })
+    };
+    verification_started_receiver.await.unwrap();
+
+    // The second transaction cannot acquire a permit and must be rejected before conversion.
+    let second_tx_error = gateway.add_tx(tx_args.get_rpc_tx(), None).await.unwrap_err();
+    assert_eq!(
+        second_tx_error.code,
+        StarknetErrorCode::KnownErrorCode(KnownStarknetErrorCode::TransactionLimitExceeded)
+    );
+
+    release_verification_sender.send(()).unwrap();
+    let first_tx_error = first_tx_task.await.unwrap().unwrap_err();
+    assert_eq!(
+        first_tx_error.code,
+        StarknetErrorCode::KnownErrorCode(KnownStarknetErrorCode::InvalidProof)
+    );
+}
+
+#[rstest]
+#[tokio::test]
+async fn test_proof_verification_permit_released_after_verification(
+    mut mock_dependencies: MockDependencies,
+) {
+    mock_dependencies.config.static_config.max_concurrent_proof_verifications = 1;
+    allow_repeated_stateless_validation(&mut mock_dependencies);
+
+    let tx_args = invoke_args_with_client_side_proving();
+    let internal_tx = tx_args.get_internal_tx();
+    mock_dependencies
+        .mock_transaction_converter
+        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .times(2)
+        .returning(move |rpc_tx| {
+            let verification_task = tokio::spawn(async { failed_proof_verification() });
+            Ok((internal_tx.clone(), Some(proof_verification_handle(rpc_tx, verification_task))))
+        });
+
+    let gateway = mock_dependencies.gateway();
+
+    // With a single permit, the second transaction reaches verification only if the first one
+    // released its permit once its verification finished.
+    for _ in 0..2 {
+        let error = gateway.add_tx(tx_args.get_rpc_tx(), None).await.unwrap_err();
+        assert_eq!(
+            error.code,
+            StarknetErrorCode::KnownErrorCode(KnownStarknetErrorCode::InvalidProof)
+        );
+    }
+}
+
+#[rstest]
+#[tokio::test]
+async fn test_proof_verification_limit_does_not_affect_tx_without_proof(
+    mut mock_dependencies: MockDependencies,
+    #[values(invoke_args(), deploy_account_args(), declare_args())] tx_args: impl TestingTxArgs,
+) {
+    mock_dependencies.config.static_config.max_concurrent_proof_verifications = 1;
+    setup_mock_state(&mut mock_dependencies, &tx_args, Ok(()), Ok(()), None).await;
+    let gateway = mock_dependencies.gateway();
+
+    // Take the only permit, as a running proof verification would.
+    let _running_verification_permit = gateway.proof_verification_semaphore.try_acquire().unwrap();
+
+    let result = gateway.add_tx(tx_args.get_rpc_tx(), None).await;
+    check_positive_add_tx_result(tx_args, result.unwrap());
+}
+
 #[test]
 fn test_register_metrics() {
     let recorder = PrometheusBuilder::new().build_recorder();
@@ -904,6 +1036,7 @@ async fn add_tx_returns_error_when_extract_state_nonce_and_run_validations_fails
         transaction_converter: Arc::new(mock_dependencies.mock_transaction_converter),
         proof_archive_writer: Arc::new(mock_dependencies.mock_proof_archive_writer),
         declare_compilation_semaphore: Arc::new(tokio::sync::Semaphore::new(5)),
+        proof_verification_semaphore: Arc::new(tokio::sync::Semaphore::new(5)),
     };
 
     let result = gateway.add_tx(tx_args.get_rpc_tx(), None).await;
@@ -962,6 +1095,7 @@ async fn add_tx_returns_error_when_instantiating_validator_fails(
         transaction_converter: Arc::new(mock_dependencies.mock_transaction_converter),
         proof_archive_writer: Arc::new(mock_dependencies.mock_proof_archive_writer),
         declare_compilation_semaphore: Arc::new(tokio::sync::Semaphore::new(5)),
+        proof_verification_semaphore: Arc::new(tokio::sync::Semaphore::new(5)),
     };
 
     let result = gateway.add_tx(tx_args.get_rpc_tx(), None).await;
