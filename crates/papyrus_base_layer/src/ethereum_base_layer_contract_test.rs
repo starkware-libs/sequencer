@@ -1,8 +1,14 @@
 use std::time::Duration;
 
+use alloy::transports::TransportErrorKind;
 use url::Url;
 
-use crate::ethereum_base_layer_contract::{EthereumBaseLayerConfig, EthereumBaseLayerContract};
+use crate::ethereum_base_layer_contract::{
+    redact_urls,
+    EthereumBaseLayerConfig,
+    EthereumBaseLayerContract,
+    EthereumBaseLayerError,
+};
 use crate::BaseLayerContract;
 
 #[tokio::test]
@@ -81,4 +87,52 @@ async fn fusaka_blob_fee_sanity_check() {
         .expect("expected call to get block header to succeed")
         .expect("expected block header to be found");
     assert!(block_header.blob_fee * 1000 < base_fee_from_blobscan);
+}
+
+// A placeholder in the key position of provider URLs. Deliberately not shaped like a real key, so
+// secret scanners don't flag it.
+const FAKE_API_KEY: &str = "NOT-A-REAL-API-KEY";
+
+#[test]
+fn redact_urls_keeps_only_the_host() {
+    let alchemy_url = format!("https://eth-mainnet.g.alchemy.com/v2/{FAKE_API_KEY}");
+    let quicknode_url = format!("https://my-node.quiknode.pro/{FAKE_API_KEY}/");
+    let cases = [
+        (
+            format!("error sending request for url ({alchemy_url})"),
+            "error sending request for url (eth-mainnet.g.alchemy.com)".to_string(),
+        ),
+        (
+            format!("reqwest::Error {{ kind: Request, url: \"{quicknode_url}\" }}"),
+            "reqwest::Error { kind: Request, url: \"my-node.quiknode.pro\" }".to_string(),
+        ),
+        (
+            format!("wss://mainnet.infura.io/ws/v3/{FAKE_API_KEY} closed"),
+            "mainnet.infura.io closed".to_string(),
+        ),
+        ("no url here".to_string(), "no url here".to_string()),
+        ("broken https:// url".to_string(), "broken <unparsable url> url".to_string()),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(redact_urls(&text), expected);
+    }
+}
+
+#[test]
+fn transport_errors_do_not_leak_the_node_url() {
+    let rpc_error = EthereumBaseLayerError::from(TransportErrorKind::custom_str(&format!(
+        "error sending request for url (https://eth-mainnet.g.alchemy.com/v2/{FAKE_API_KEY})"
+    )));
+    let contract_error = EthereumBaseLayerError::from(alloy::contract::Error::TransportError(
+        TransportErrorKind::custom_str(&format!(
+            "error sending request for url (https://my-node.quiknode.pro/{FAKE_API_KEY}/)"
+        )),
+    ));
+
+    assert_eq!(rpc_error.to_string(), "error sending request for url (eth-mainnet.g.alchemy.com)");
+    for error in [rpc_error, contract_error] {
+        for text in [error.to_string(), format!("{error:?}")] {
+            assert!(!text.contains(FAKE_API_KEY), "the API key leaked: {text}");
+        }
+    }
 }
