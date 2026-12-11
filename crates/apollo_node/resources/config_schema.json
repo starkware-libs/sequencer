@@ -3314,6 +3314,11 @@
     "privacy": "Public",
     "value": 3000000000
   },
+  "gateway_config.static_config.stateless_tx_validator_config.min_proof_size": {
+    "description": "Minimum size in bytes of a non-empty proof.",
+    "privacy": "Public",
+    "value": 50000
+  },
   "gateway_config.static_config.stateless_tx_validator_config.min_sierra_version.major": {
     "description": "The major version of the configuration.",
     "privacy": "Public",

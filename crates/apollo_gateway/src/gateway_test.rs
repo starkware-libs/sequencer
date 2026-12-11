@@ -134,7 +134,11 @@ fn mock_stateless_transaction_validator() -> MockStatelessTransactionValidatorTr
 fn mock_dependencies() -> MockDependencies {
     let config = GatewayConfig {
         static_config: GatewayStaticConfig {
-            stateless_tx_validator_config: StatelessTransactionValidatorConfig::default(),
+            // The proofs used in these tests are much smaller than a real proof.
+            stateless_tx_validator_config: StatelessTransactionValidatorConfig {
+                min_proof_size: 0,
+                ..Default::default()
+            },
             stateful_tx_validator_config: StatefulTransactionValidatorConfig::default(),
             contract_class_manager_config: ContractClassManagerConfig::default(),
             chain_info: ChainInfo::create_for_testing(),

@@ -67,6 +67,7 @@ static DEFAULT_VALIDATOR_CONFIG_FOR_TESTING: LazyLock<StatelessTransactionValida
         max_calldata_length: 10,
         max_signature_length: 1,
         max_proof_size: 10,
+        min_proof_size: 0,
         max_contract_bytecode_size: 100_000,
         max_contract_class_object_size: 100_000,
         min_sierra_version: *MIN_SIERRA_VERSION,
@@ -324,6 +325,18 @@ fn test_invalid_max_l2_gas_amount(
     StatelessTransactionValidatorError::ProofTooLarge {
         proof_size: 2,
         max_proof_size: 1
+    },
+    vec![TransactionType::Invoke],
+)]
+#[case::client_side_proving_proof_too_small(
+    StatelessTransactionValidatorConfig {
+        min_proof_size: 3,
+        ..*DEFAULT_VALIDATOR_CONFIG_FOR_TESTING
+    },
+    RpcTransactionArgs { proof_facts: proof_facts![Felt::ONE], proof: proof![1, 2], ..Default::default() },
+    StatelessTransactionValidatorError::ProofTooSmall {
+        proof_size: 2,
+        min_proof_size: 3
     },
     vec![TransactionType::Invoke],
 )]

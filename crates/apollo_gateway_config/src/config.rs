@@ -197,6 +197,9 @@ pub struct StatelessTransactionValidatorConfig {
     pub max_calldata_length: usize,
     pub max_signature_length: usize,
     pub max_proof_size: usize,
+    // Minimum size in bytes of a non-empty proof. An empty proof means the transaction carries no
+    // proof and is not subject to this bound.
+    pub min_proof_size: usize,
 
     // Declare txs specific config.
     pub max_contract_bytecode_size: usize,
@@ -228,6 +231,7 @@ impl Default for StatelessTransactionValidatorConfig {
             allow_proof_version_v1: false,
             allow_proof_version_v2: true,
             max_proof_size: 480000,
+            min_proof_size: 50000,
         }
     }
 }
@@ -288,6 +292,12 @@ impl SerializeConfig for StatelessTransactionValidatorConfig {
                 "max_proof_size",
                 &self.max_proof_size,
                 "Limitation of proof size.",
+                ParamPrivacyInput::Public,
+            ),
+            ser_param(
+                "min_proof_size",
+                &self.min_proof_size,
+                "Minimum size in bytes of a non-empty proof.",
                 ParamPrivacyInput::Public,
             ),
             ser_param(
