@@ -93,14 +93,17 @@ use crate::errors::{GatewayResult, StatelessTransactionValidatorError};
 use crate::gateway::GenericGateway;
 use crate::metrics::{
     register_metrics,
+    GatewayAddTxFailureReason,
     GatewayMetricHandle,
     SourceLabelValue,
+    GATEWAY_ADD_TX_FAILURE,
     GATEWAY_ADD_TX_LATENCY,
     GATEWAY_PRIVATE_TRANSACTIONS_RECEIVED,
     GATEWAY_PROOF_ARCHIVE_WRITE_FAILURE,
     GATEWAY_TRANSACTIONS_FAILED,
     GATEWAY_TRANSACTIONS_RECEIVED,
     GATEWAY_TRANSACTIONS_SENT_TO_MEMPOOL,
+    LABEL_NAME_ADD_TX_FAILURE_REASON,
     LABEL_NAME_SOURCE,
     LABEL_NAME_TX_TYPE,
 };
@@ -649,6 +652,11 @@ async fn test_add_tx_fails_when_proof_verification_fails(mut mock_dependencies: 
         metric_handle_for_queries.get_metric_value(GATEWAY_TRANSACTIONS_FAILED, &metrics),
         1
     );
+    GATEWAY_ADD_TX_FAILURE.assert_eq(
+        &metrics,
+        1,
+        &[(LABEL_NAME_ADD_TX_FAILURE_REASON, GatewayAddTxFailureReason::InvalidProof.into())],
+    );
 
     // Assert the error is an internal error due to proof verification failure.
     let error = result.unwrap_err();
@@ -926,11 +934,16 @@ async fn stateless_transaction_validator_error(mut mock_dependencies: MockDepend
         .expect_validate()
         .return_once(|_| arbitrary_validation_error);
     mock_dependencies.mock_stateless_transaction_validator = mock_stateless_transaction_validator;
-    let gateway = mock_dependencies.gateway();
-    let result = gateway.add_tx(invoke_args().get_rpc_tx(), None).await;
+    let AddTxResults { result, metrics, .. } =
+        run_add_tx_and_extract_metrics(mock_dependencies, &invoke_args(), None).await;
 
     assert!(result.is_err());
     assert_eq!(result.unwrap_err().code, error_code);
+    GATEWAY_ADD_TX_FAILURE.assert_eq(
+        &metrics,
+        1,
+        &[(LABEL_NAME_ADD_TX_FAILURE_REASON, GatewayAddTxFailureReason::SignatureTooLong.into())],
+    );
 }
 
 #[rstest]
