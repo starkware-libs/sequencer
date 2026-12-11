@@ -41,6 +41,12 @@ const DEFAULT_BUCKET_NAME: &str = "proof-archive";
 // sierracompiler/gateway instance ratio or per-instance capacity changes.
 const DEFAULT_MAX_CONCURRENT_DECLARE_COMPILATIONS: usize = 40;
 
+// Verifying a client-side proof is memory-intensive, and the blocking thread pool it runs on admits
+// far more concurrent tasks than the gateway's memory can hold, so a burst of transactions carrying
+// proofs can exhaust that memory. Peak verification memory is roughly this limit times the
+// footprint of a single verification; keep that product well below the gateway's memory limit.
+const DEFAULT_MAX_CONCURRENT_PROOF_VERIFICATIONS: usize = 8;
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Validate)]
 pub struct GatewayStaticConfig {
     #[validate(nested)]
@@ -58,6 +64,11 @@ pub struct GatewayStaticConfig {
     /// immediately rather than queued.
     #[validate(range(min = 1))]
     pub max_concurrent_declare_compilations: usize,
+    /// Maximum number of client-side proof verifications (triggered by invoke transactions that
+    /// carry a proof) allowed to run concurrently. Transactions with a proof that arrive while
+    /// this limit is reached are rejected immediately rather than queued.
+    #[validate(range(min = 1))]
+    pub max_concurrent_proof_verifications: usize,
     pub proof_archive_writer_config: ProofArchiveWriterConfig,
     pub behavior_mode: BehaviorMode,
     pub recorder_url: Url,
@@ -76,6 +87,7 @@ impl Default for GatewayStaticConfig {
             block_declare: false,
             authorized_declarer_accounts: None,
             max_concurrent_declare_compilations: DEFAULT_MAX_CONCURRENT_DECLARE_COMPILATIONS,
+            max_concurrent_proof_verifications: DEFAULT_MAX_CONCURRENT_PROOF_VERIFICATIONS,
             proof_archive_writer_config: ProofArchiveWriterConfig::default(),
             behavior_mode: BehaviorMode::default(),
             recorder_url: "https://recorder_url"
@@ -120,6 +132,14 @@ impl SerializeConfig for GatewayStaticConfig {
             "Maximum number of Sierra-to-CASM compilations (triggered by declare transactions) \
              allowed to run concurrently. Declares arriving while this limit is reached are \
              rejected immediately.",
+            ParamPrivacyInput::Public,
+        )]);
+        dump.extend([ser_param(
+            "max_concurrent_proof_verifications",
+            &self.max_concurrent_proof_verifications,
+            "Maximum number of client-side proof verifications (triggered by invoke transactions \
+             that carry a proof) allowed to run concurrently. Transactions with a proof arriving \
+             while this limit is reached are rejected immediately.",
             ParamPrivacyInput::Public,
         )]);
         dump.extend(prepend_sub_config_name(

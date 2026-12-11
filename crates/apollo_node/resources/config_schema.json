@@ -3189,6 +3189,11 @@
     "privacy": "Public",
     "value": 40
   },
+  "gateway_config.static_config.max_concurrent_proof_verifications": {
+    "description": "Maximum number of client-side proof verifications (triggered by invoke transactions that carry a proof) allowed to run concurrently. Transactions with a proof arriving while this limit is reached are rejected immediately.",
+    "privacy": "Public",
+    "value": 8
+  },
   "gateway_config.static_config.proof_archive_writer_config.bucket_name": {
     "description": "The name of the bucket to write proofs to. An empty string indicates a test environment that does not connect to GCS.",
     "privacy": "Public",
