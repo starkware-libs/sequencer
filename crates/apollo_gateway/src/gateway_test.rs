@@ -89,7 +89,6 @@ use starknet_types_core::felt::Felt;
 use strum::VariantNames;
 use tempfile::TempDir;
 use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
 
 use crate::errors::{GatewayResult, StatelessTransactionValidatorError};
 use crate::gateway::GenericGateway;
@@ -288,76 +287,63 @@ fn setup_transaction_converter_mock(
     mock_transaction_converter: &mut MockTransactionConverterTrait,
     tx_args: &impl TestingTxArgs,
 ) {
-    let rpc_tx = tx_args.get_rpc_tx();
-    let internal_tx = tx_args.get_internal_tx();
+    expect_tx_conversions(mock_transaction_converter, tx_args);
+    expect_proof_verification(mock_transaction_converter, tx_args, Ok(()));
+}
 
-    // Create verification handle if the transaction has proof facts.
-    let verification_handle = match rpc_tx {
-        RpcTransaction::Invoke(RpcInvokeTransaction::V3(ref invoke_tx))
+/// The proof data the transaction converter extracts from the transaction; `None` if the
+/// transaction carries no proof.
+fn proof_data(tx_args: &impl TestingTxArgs) -> Option<(ProofFacts, Proof)> {
+    match tx_args.get_rpc_tx() {
+        RpcTransaction::Invoke(RpcInvokeTransaction::V3(invoke_tx))
             if !invoke_tx.proof_facts.is_empty() =>
         {
-            // Create a simple task that just returns Ok (verification is mocked).
-            let verification_task = tokio::spawn(async { Ok(()) });
-            Some(VerificationHandle {
-                proof_facts: invoke_tx.proof_facts.clone(),
-                proof: invoke_tx.proof.clone(),
-                verification_task,
-            })
+            Some((invoke_tx.proof_facts, invoke_tx.proof))
         }
         _ => None,
-    };
+    }
+}
 
+/// Expects a single conversion of the transaction to its internal and executable forms.
+fn expect_tx_conversions(
+    mock_transaction_converter: &mut MockTransactionConverterTrait,
+    tx_args: &impl TestingTxArgs,
+) {
+    let internal_tx = tx_args.get_internal_tx();
+    let proof_data = proof_data(tx_args);
     mock_transaction_converter
         .expect_convert_rpc_tx_to_internal_rpc_tx()
         .once()
-        .with(eq(rpc_tx))
-        .return_once(move |_| Ok((internal_tx, verification_handle)));
+        .with(eq(tx_args.get_rpc_tx()))
+        .return_once(move |_| Ok((internal_tx, proof_data)));
 
-    let internal_tx = tx_args.get_internal_tx();
     let executable_tx = tx_args.get_executable_tx();
     mock_transaction_converter
         .expect_convert_internal_rpc_tx_to_executable_tx()
         .once()
-        .with(eq(internal_tx))
+        .with(eq(tx_args.get_internal_tx()))
         .return_once(move |_| Ok(executable_tx));
 }
 
-fn setup_transaction_converter_mock_with_failed_verification(
+/// Expects a single verification of the transaction's proof, ending with `verification_result`.
+/// Expects nothing if the transaction carries no proof.
+fn expect_proof_verification(
     mock_transaction_converter: &mut MockTransactionConverterTrait,
     tx_args: &impl TestingTxArgs,
+    verification_result: Result<(), TransactionConverterError>,
 ) {
-    let rpc_tx = tx_args.get_rpc_tx();
-    let internal_tx = tx_args.get_internal_tx();
-
-    // Create verification handle if the transaction has proof facts.
-    let verification_handle = match rpc_tx {
-        RpcTransaction::Invoke(RpcInvokeTransaction::V3(ref invoke_tx))
-            if !invoke_tx.proof_facts.is_empty() =>
-        {
-            // Create a task that returns a proof verification error.
-            let verification_task = tokio::spawn(async {
-                Err(TransactionConverterError::ProofVerificationError(
-                    VerifyProofError::Verification("test error".to_string()),
-                ))
-            });
-            Some(VerificationHandle {
-                proof_facts: invoke_tx.proof_facts.clone(),
-                proof: invoke_tx.proof.clone(),
-                verification_task,
-            })
-        }
-        _ => None,
+    let Some((proof_facts, proof)) = proof_data(tx_args) else {
+        return;
     };
-
     mock_transaction_converter
-        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .expect_spawn_proof_verification()
         .once()
-        .with(eq(rpc_tx))
-        .return_once(move |_| Ok((internal_tx, verification_handle)));
-
-    // Note: Unlike in the successful case, we don't set up
-    // expect_convert_internal_rpc_tx_to_executable_tx because the verification failure will
-    // cause an early return before that conversion happens.
+        .with(eq(proof_facts), eq(proof))
+        .return_once(move |proof_facts, proof| VerificationHandle {
+            proof_facts,
+            proof,
+            verification_task: tokio::spawn(async move { verification_result }),
+        });
 }
 
 fn failed_proof_verification() -> Result<(), TransactionConverterError> {
@@ -366,28 +352,50 @@ fn failed_proof_verification() -> Result<(), TransactionConverterError> {
     )))
 }
 
-/// Builds the verification handle the transaction converter returns for an invoke carrying a proof,
-/// with `verification_task` standing in for the proof verification.
-fn proof_verification_handle(
-    rpc_tx: RpcTransaction,
-    verification_task: JoinHandle<Result<(), TransactionConverterError>>,
-) -> VerificationHandle {
-    let RpcTransaction::Invoke(RpcInvokeTransaction::V3(invoke_tx)) = rpc_tx else {
-        panic!("Expected an invoke transaction carrying a proof, got: {rpc_tx:?}");
-    };
-    VerificationHandle {
-        proof_facts: invoke_tx.proof_facts,
-        proof: invoke_tx.proof,
-        verification_task,
-    }
-}
-
 /// Replaces the fixture's single-call stateless validator mock with one that accepts repeated
 /// calls, for tests that submit several transactions to the same gateway.
 fn allow_repeated_stateless_validation(mock_dependencies: &mut MockDependencies) {
     let mut mock_stateless_transaction_validator = MockStatelessTransactionValidatorTrait::new();
     mock_stateless_transaction_validator.expect_validate().returning(|_| Ok(()));
     mock_dependencies.mock_stateless_transaction_validator = mock_stateless_transaction_validator;
+}
+
+/// Lets the transaction be converted and pass stateful validation any number of times, for tests
+/// that submit it several times to the same gateway.
+fn allow_repeated_conversions_and_stateful_validation(
+    mock_dependencies: &mut MockDependencies,
+    tx_args: &impl TestingTxArgs,
+) {
+    let internal_tx = tx_args.get_internal_tx();
+    let proof_data = proof_data(tx_args);
+    mock_dependencies
+        .mock_transaction_converter
+        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .returning(move |_| Ok((internal_tx.clone(), proof_data.clone())));
+    let executable_tx = tx_args.get_executable_tx();
+    mock_dependencies
+        .mock_transaction_converter
+        .expect_convert_internal_rpc_tx_to_executable_tx()
+        .returning(move |_| Ok(executable_tx.clone()));
+
+    setup_state_for_stateful_validation(mock_dependencies, tx_args);
+    mock_dependencies.mock_mempool_client.expect_validate_tx().returning(|_| Ok(()));
+}
+
+/// Funds the transaction's account and stores the block hash its proof facts refer to.
+fn setup_state_for_stateful_validation(
+    mock_dependencies: &mut MockDependencies,
+    tx_args: &impl TestingTxArgs,
+) {
+    let state_reader =
+        &mut mock_dependencies.state_reader_factory.state_reader.blockifier_state_reader;
+    fund_account(
+        &mock_dependencies.config.static_config.chain_info,
+        tx_args.get_internal_tx().contract_address(),
+        VALID_ACCOUNT_BALANCE,
+        state_reader,
+    );
+    state_reader.storage_view.extend(generate_block_hash_storage_updates().storage);
 }
 
 fn check_positive_add_tx_result(tx_args: impl TestingTxArgs, result: GatewayOutput) {
@@ -430,19 +438,8 @@ async fn setup_mock_state(
 
     setup_transaction_converter_mock(&mut mock_dependencies.mock_transaction_converter, tx_args);
 
-    // Setup state: fund account and store proof block hash if needed.
-    let state_reader =
-        &mut mock_dependencies.state_reader_factory.state_reader.blockifier_state_reader;
+    setup_state_for_stateful_validation(mock_dependencies, tx_args);
     let address = expected_internal_tx.contract_address();
-    fund_account(
-        &mock_dependencies.config.static_config.chain_info,
-        address,
-        VALID_ACCOUNT_BALANCE,
-        state_reader,
-    );
-
-    let block_hash_state_maps = generate_block_hash_storage_updates();
-    state_reader.storage_view.extend(block_hash_state_maps.storage);
 
     // If the transaction has proof facts, expect set_proof to be called on the proof manager and
     // the proof archive writer (non-P2P transactions only).
@@ -655,25 +652,15 @@ async fn test_public_transaction_does_not_increment_private_counter(
 async fn test_add_tx_fails_when_proof_verification_fails(mut mock_dependencies: MockDependencies) {
     let tx_args = invoke_args_with_client_side_proving();
 
-    // Setup transaction converter mock that returns a failing verification task.
-    setup_transaction_converter_mock_with_failed_verification(
+    // The proof is verified only after stateful validation passes, and the verification fails.
+    expect_tx_conversions(&mut mock_dependencies.mock_transaction_converter, &tx_args);
+    setup_state_for_stateful_validation(&mut mock_dependencies, &tx_args);
+    mock_dependencies.mock_mempool_client.expect_validate_tx().once().return_once(|_| Ok(()));
+    expect_proof_verification(
         &mut mock_dependencies.mock_transaction_converter,
         &tx_args,
+        failed_proof_verification(),
     );
-
-    // Setup state: fund account and store proof block hash.
-    let state_reader =
-        &mut mock_dependencies.state_reader_factory.state_reader.blockifier_state_reader;
-    let address = tx_args.get_internal_tx().contract_address();
-    fund_account(
-        &mock_dependencies.config.static_config.chain_info,
-        address,
-        VALID_ACCOUNT_BALANCE,
-        state_reader,
-    );
-
-    let block_hash_state_maps = generate_block_hash_storage_updates();
-    state_reader.storage_view.extend(block_hash_state_maps.storage);
 
     // Run add_tx and verify it fails.
     let AddTxResults { result, metric_handle_for_queries, metrics } =
@@ -701,6 +688,29 @@ async fn test_add_tx_fails_when_proof_verification_fails(mut mock_dependencies: 
 }
 
 #[rstest]
+#[tokio::test]
+async fn test_proof_not_verified_when_stateful_validation_fails(
+    mut mock_dependencies: MockDependencies,
+) {
+    let tx_args = invoke_args_with_client_side_proving();
+    expect_tx_conversions(&mut mock_dependencies.mock_transaction_converter, &tx_args);
+    setup_state_for_stateful_validation(&mut mock_dependencies, &tx_args);
+    mock_dependencies.mock_mempool_client.expect_validate_tx().return_once(|_| {
+        Err(MempoolClientError::MempoolError(MempoolError::DuplicateNonce {
+            address: ContractAddress::default(),
+            nonce: Nonce::default(),
+        }))
+    });
+    mock_dependencies.mock_transaction_converter.expect_spawn_proof_verification().never();
+
+    let error = mock_dependencies.gateway().add_tx(tx_args.get_rpc_tx(), None).await.unwrap_err();
+    assert_eq!(
+        error.code,
+        StarknetErrorCode::KnownErrorCode(KnownStarknetErrorCode::InvalidTransactionNonce)
+    );
+}
+
+#[rstest]
 #[case::rpc_to_internal_fails(
     Err(TransactionConverterError::ClassNotFound { class_hash: ClassHash::default() }),
     // This value is never used because the first step already fails. Provided a valid executable tx to satisfy the signature.
@@ -714,7 +724,7 @@ async fn test_add_tx_fails_when_proof_verification_fails(mut mock_dependencies: 
 async fn test_transaction_converter_error(
     #[case] expect_internal_rpc_tx_result: TransactionConverterResult<(
         InternalRpcTransaction,
-        Option<VerificationHandle>,
+        Option<(ProofFacts, Proof)>,
     )>,
     #[case] expect_executable_tx_result: TransactionConverterResult<AccountTransaction>,
     mut mock_dependencies: MockDependencies,
@@ -814,20 +824,20 @@ async fn test_proof_verification_concurrency_limit(mut mock_dependencies: MockDe
     // waits on `release_verification_receiver`. The verification fails so the first transaction
     // short-circuits instead of running the full admission path.
     let tx_args = invoke_args_with_client_side_proving();
-    let internal_tx = tx_args.get_internal_tx();
+    allow_repeated_conversions_and_stateful_validation(&mut mock_dependencies, &tx_args);
     let (verification_started_sender, verification_started_receiver) = oneshot::channel();
     let (release_verification_sender, release_verification_receiver) = oneshot::channel::<()>();
     mock_dependencies
         .mock_transaction_converter
-        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .expect_spawn_proof_verification()
         .once()
-        .return_once(move |rpc_tx| {
+        .return_once(move |proof_facts, proof| {
             let verification_task = tokio::spawn(async move {
                 verification_started_sender.send(()).unwrap();
                 release_verification_receiver.await.unwrap();
                 failed_proof_verification()
             });
-            Ok((internal_tx, Some(proof_verification_handle(rpc_tx, verification_task))))
+            VerificationHandle { proof_facts, proof, verification_task }
         });
 
     let gateway = Arc::new(mock_dependencies.gateway());
@@ -839,7 +849,8 @@ async fn test_proof_verification_concurrency_limit(mut mock_dependencies: MockDe
     };
     verification_started_receiver.await.unwrap();
 
-    // The second transaction cannot acquire a permit and must be rejected before conversion.
+    // The second transaction cannot acquire a permit and must be rejected without verifying its
+    // proof.
     let second_tx_error = gateway.add_tx(tx_args.get_rpc_tx(), None).await.unwrap_err();
     assert_eq!(
         second_tx_error.code,
@@ -863,14 +874,15 @@ async fn test_proof_verification_permit_released_after_verification(
     allow_repeated_stateless_validation(&mut mock_dependencies);
 
     let tx_args = invoke_args_with_client_side_proving();
-    let internal_tx = tx_args.get_internal_tx();
+    allow_repeated_conversions_and_stateful_validation(&mut mock_dependencies, &tx_args);
     mock_dependencies
         .mock_transaction_converter
-        .expect_convert_rpc_tx_to_internal_rpc_tx()
+        .expect_spawn_proof_verification()
         .times(2)
-        .returning(move |rpc_tx| {
-            let verification_task = tokio::spawn(async { failed_proof_verification() });
-            Ok((internal_tx.clone(), Some(proof_verification_handle(rpc_tx, verification_task))))
+        .returning(|proof_facts, proof| VerificationHandle {
+            proof_facts,
+            proof,
+            verification_task: tokio::spawn(async { failed_proof_verification() }),
         });
 
     let gateway = mock_dependencies.gateway();
