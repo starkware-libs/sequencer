@@ -4,9 +4,11 @@ use apollo_infra::component_client::ClientError;
 use apollo_proc_macros::unique_u16;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use rstest::rstest;
+use serde_json::json;
 use starknet_api::transaction::TransactionHash;
 
 use crate::metrics::{
+    ADDED_TRANSACTIONS_DEPRECATED_ERROR,
     ADDED_TRANSACTIONS_FAILURE,
     ADDED_TRANSACTIONS_SUCCESS,
     ADDED_TRANSACTIONS_TOTAL,
@@ -16,6 +18,7 @@ use crate::test_utils::{
     rpc_invoke_tx,
     GatewayTransaction,
     HttpClientServerSetupBuilder,
+    TransactionSerialization,
 };
 
 type InvalidTransaction = &'static str;
@@ -102,4 +105,30 @@ async fn add_tx_serde_failure_metrics_test() {
     ADDED_TRANSACTIONS_TOTAL.assert_eq::<usize>(&metrics, 1);
     ADDED_TRANSACTIONS_SUCCESS.assert_eq::<usize>(&metrics, 0);
     ADDED_TRANSACTIONS_FAILURE.assert_eq::<usize>(&metrics, 1);
+    ADDED_TRANSACTIONS_DEPRECATED_ERROR.assert_eq::<usize>(&metrics, 0);
+
+    // Send a transaction that fails deserialization because a required field is missing. Its
+    // resource bounds are valid, so it is not counted as a deprecated error.
+    let mut tx_json = serde_json::to_value(deprecated_gateway_invoke_tx()).unwrap();
+    tx_json.as_object_mut().unwrap().remove("sender_address").unwrap();
+    http_client.add_tx(TransactionSerialization(tx_json.clone())).await;
+
+    let metrics = prometheus_handle.render();
+    ADDED_TRANSACTIONS_FAILURE.assert_eq::<usize>(&metrics, 2);
+    ADDED_TRANSACTIONS_DEPRECATED_ERROR.assert_eq::<usize>(&metrics, 0);
+
+    // Send the same transaction with the deprecated L1-gas-only resource bounds: no L1 data gas
+    // bounds, and zero L2 gas bounds. It is counted as a deprecated error.
+    let resource_bounds = tx_json["resource_bounds"].as_object_mut().unwrap();
+    resource_bounds.remove("L1_DATA_GAS").unwrap();
+    resource_bounds
+        .insert("L2_GAS".to_string(), json!({"max_amount": "0x0", "max_price_per_unit": "0x0"}))
+        .unwrap();
+    http_client.add_tx(TransactionSerialization(tx_json)).await;
+
+    let metrics = prometheus_handle.render();
+    ADDED_TRANSACTIONS_TOTAL.assert_eq::<usize>(&metrics, 3);
+    ADDED_TRANSACTIONS_SUCCESS.assert_eq::<usize>(&metrics, 0);
+    ADDED_TRANSACTIONS_FAILURE.assert_eq::<usize>(&metrics, 3);
+    ADDED_TRANSACTIONS_DEPRECATED_ERROR.assert_eq::<usize>(&metrics, 1);
 }
