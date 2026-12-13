@@ -281,27 +281,11 @@ impl<
             None
         };
 
-        // Each proof verification holds a large amount of memory. Reject transactions carrying a
-        // proof if there are too many proofs being verified in parallel. Conversion awaits the
-        // verification to completion, so holding the permit across it bounds the running
-        // verifications; this relies on `add_tx` not being cancelled mid-flight, which holds
-        // because the component server runs each request to completion in its own task.
-        let verification_permit = if has_proof_to_verify(&tx) {
-            Some(self.proof_verification_semaphore.try_acquire().map_err(|_| {
-                let error = StarknetError::too_many_concurrent_proof_verifications();
-                metric_counters.record_add_tx_failure(&error);
-                error
-            })?)
-        } else {
-            None
-        };
-
         let (internal_tx, executable_tx, proof_data) = self
             .convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature)
             .await
             .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
         drop(compilation_permit);
-        drop(verification_permit);
 
         let mut stateful_transaction_validator = self
             .stateful_tx_validator_factory
@@ -311,6 +295,13 @@ impl<
 
         let nonce = stateful_transaction_validator
             .extract_state_nonce_and_run_validations(&executable_tx, self.mempool_client.clone())
+            .await
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
+
+        // The proof is verified only after account validation, so that the expensive verification
+        // is not spent on transactions the account rejects.
+        let proof_data = self
+            .verify_proof(proof_data, &tx_signature)
             .await
             .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
 
@@ -489,18 +480,13 @@ impl<
         (InternalRpcTransaction, AccountTransaction, Option<(ProofFacts, Proof)>),
         StarknetError,
     > {
-        let (internal_tx, verification_handle) =
+        let (internal_tx, proof_data) =
             self.transaction_converter.convert_rpc_tx_to_internal_rpc_tx(tx).await.map_err(
                 |e| {
                     warn!("Failed to convert RPC transaction to internal RPC transaction: {}", e);
                     transaction_converter_err_to_deprecated_gw_err(tx_signature, e)
                 },
             )?;
-
-        // Await the verification task immediately.
-        let proof_data = self
-            .await_verification_task_and_extract_proof_data(verification_handle, tx_signature)
-            .await?;
 
         let executable_tx = self
             .transaction_converter
@@ -513,17 +499,31 @@ impl<
 
         Ok((internal_tx, executable_tx, proof_data))
     }
-    async fn await_verification_task_and_extract_proof_data(
+
+    /// Verifies the proof in `proof_data` and returns it back; `None` means the transaction has no
+    /// proof to verify.
+    async fn verify_proof(
         &self,
-        verification_handle: Option<VerificationHandle>,
+        proof_data: Option<(ProofFacts, Proof)>,
         tx_signature: &TransactionSignature,
     ) -> Result<Option<(ProofFacts, Proof)>, StarknetError> {
-        let Some(handle) = verification_handle else {
+        let Some((proof_facts, proof)) = proof_data else {
             return Ok(None);
         };
 
-        handle
-            .verification_task
+        // Each proof verification holds a large amount of memory. Reject transactions carrying a
+        // proof if there are too many proofs being verified in parallel. The verification is
+        // awaited to completion, so holding the permit across it bounds the running
+        // verifications; this relies on `add_tx` not being cancelled mid-flight, which holds
+        // because the component server runs each request to completion in its own task.
+        let _verification_permit = self
+            .proof_verification_semaphore
+            .try_acquire()
+            .map_err(|_| StarknetError::too_many_concurrent_proof_verifications())?;
+
+        let VerificationHandle { proof_facts, proof, verification_task } =
+            self.transaction_converter.spawn_proof_verification(proof_facts, proof);
+        verification_task
             .await
             .map_err(|e| {
                 warn!("Proof verification task panicked: {}", e);
@@ -534,19 +534,8 @@ impl<
                 transaction_converter_err_to_deprecated_gw_err(tx_signature, e)
             })?;
 
-        Ok(Some((handle.proof_facts, handle.proof)))
+        Ok(Some((proof_facts, proof)))
     }
-}
-
-// Whether the transaction converter will verify a proof for this transaction. Stateless validation
-// has already rejected a proof without proof facts (and vice versa), except that in Echonet mode a
-// replayed invoke keeps its proof facts without a proof, and the converter skips verifying it.
-fn has_proof_to_verify(tx: &RpcTransaction) -> bool {
-    matches!(
-        tx,
-        RpcTransaction::Invoke(RpcInvokeTransaction::V3(invoke_tx))
-            if !invoke_tx.proof_facts.is_empty() && !invoke_tx.proof.is_empty()
-    )
 }
 
 // Fetches the replayed network's Starknet version from the recorder.
