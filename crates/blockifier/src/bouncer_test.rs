@@ -203,6 +203,7 @@ fn test_block_weights_has_room_n_txs(
         contract_address!(0_u128),
         storage_key!(0_u128),
     )]),
+    accessed_contract_addresses: HashSet::default(),
     state_changes_keys: StateChangesKeys::create_for_testing(HashSet::from([
         contract_address!(0_u128),
     ])),
@@ -586,11 +587,11 @@ fn test_bouncer_try_update_n_txs(
             n_events: 10,
             state_diff_size: 14,
             sierra_gas: GasAmount(
-                406810,
+                542410,
             ),
             n_txs: 20,
             proving_gas: GasAmount(
-                295210,
+                393610,
             ),
             receipt_l2_gas: GasAmount(
                 0,
@@ -639,6 +640,7 @@ fn test_get_tx_weights_with_casm_hash_computation(block_context: BlockContext) {
         &state,
         &executed_class_hashes,
         10, // n_visited_storage_entries
+        0,  // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &block_context.versioned_constants,
@@ -809,6 +811,7 @@ fn test_proving_gas_minus_sierra_gas_equals_builtin_gas(
         &state,
         &executed_class_hashes,
         n_visited_storage_entries,
+        0, // n_visited_contract_entries
         &tx_resources,
         &StateMaps::default().keys(), // state changes keys
         &block_context.versioned_constants,
@@ -1001,6 +1004,7 @@ fn get_tx_weights_applies_migration_gas_delta(
         &state,
         &executed,
         0,
+        0, // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &vc_migration_disabled,
@@ -1018,6 +1022,7 @@ fn get_tx_weights_applies_migration_gas_delta(
         &state,
         &executed,
         0,
+        0, // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &bc_migration_enabled.versioned_constants,
