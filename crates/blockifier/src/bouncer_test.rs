@@ -639,6 +639,7 @@ fn test_get_tx_weights_with_casm_hash_computation(block_context: BlockContext) {
         &state,
         &executed_class_hashes,
         10, // n_visited_storage_entries
+        0,  // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &block_context.versioned_constants,
@@ -809,6 +810,7 @@ fn test_proving_gas_minus_sierra_gas_equals_builtin_gas(
         &state,
         &executed_class_hashes,
         n_visited_storage_entries,
+        0, // n_visited_contract_entries
         &tx_resources,
         &StateMaps::default().keys(), // state changes keys
         &block_context.versioned_constants,
@@ -1001,6 +1003,7 @@ fn get_tx_weights_applies_migration_gas_delta(
         &state,
         &executed,
         0,
+        0, // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &vc_migration_disabled,
@@ -1018,6 +1021,7 @@ fn get_tx_weights_applies_migration_gas_delta(
         &state,
         &executed,
         0,
+        0, // n_visited_contract_entries
         &TransactionResources::default(),
         &StateMaps::default().keys(),
         &bc_migration_enabled.versioned_constants,
