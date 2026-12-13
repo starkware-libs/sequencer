@@ -28,11 +28,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post, MethodRouter};
 use axum::{serve, Extension, Json, Router};
 use serde::de::Error;
+use serde::Deserialize;
 use starknet_api::rpc_transaction::RpcTransaction;
-use starknet_api::serde_utils::{
-    bytes_from_hex_str,
-    deserialize_transaction_json_to_starknet_api_tx,
-};
+use starknet_api::serde_utils::bytes_from_hex_str;
 use starknet_api::transaction::fields::ValidResourceBounds;
 use tokio::net::TcpListener;
 use tokio::sync::watch::{channel, Receiver, Sender};
@@ -282,13 +280,21 @@ fn handle_tx_version_error(tx_version: &u64) -> HttpServerResult<()> {
     }
 }
 
+/// The resource bounds of a transaction body. Deserializing it reads only the `resource_bounds`
+/// field; serde_json skips every other field without building it into a value.
+#[derive(Deserialize)]
+struct TransactionResourceBounds {
+    resource_bounds: ValidResourceBounds,
+}
+
 fn check_supported_resource_bounds_and_increment_metrics(tx: &str) {
-    if let Ok(tx_json_value) = serde_json::from_str(tx) {
-        if let Ok(transaction) = deserialize_transaction_json_to_starknet_api_tx(tx_json_value) {
-            if let Some(ValidResourceBounds::L1Gas(_)) = transaction.resource_bounds() {
-                ADDED_TRANSACTIONS_DEPRECATED_ERROR.increment(1);
-            }
-        }
+    // The body is client input that already failed to parse, so it is never parsed into a
+    // `serde_json::Value`: that parse restarts with a fresh depth limit inside every raw-value
+    // object, which lets a nested body overflow the stack.
+    if let Ok(TransactionResourceBounds { resource_bounds: ValidResourceBounds::L1Gas(_) }) =
+        serde_json::from_str(tx)
+    {
+        ADDED_TRANSACTIONS_DEPRECATED_ERROR.increment(1);
     }
     ADDED_TRANSACTIONS_FAILURE.increment(1);
 }
