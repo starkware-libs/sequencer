@@ -57,8 +57,7 @@ impl OsMetrics {
             execution_resources: runner.get_execution_resources()?,
             opcode_instances: opcode_counter_from_extended_resources(
                 runner.get_extended_execution_resources(),
-            )
-            .expect("Failed to convert extended resources to opcode counter"),
+            ),
         })
     }
 }
