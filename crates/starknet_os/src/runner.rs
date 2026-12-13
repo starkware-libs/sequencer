@@ -1,7 +1,7 @@
 use apollo_starknet_os_program::{AGGREGATOR_PROGRAM, OS_PROGRAM, VIRTUAL_OS_PROGRAM};
 use blockifier::execution::contract_class::TrackedResource;
 use blockifier::state::state_api::StateReader;
-use cairo_vm::cairo_run::CairoRunConfig;
+use cairo_vm::cairo_run::Cairo0RunConfig;
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
@@ -42,18 +42,11 @@ pub(crate) fn run_program<HP: HintProcessor + CommonHintProcessor>(
     hint_processor: &mut HP,
 ) -> Result<RunnerReturnObject, StarknetOsError> {
     // Init CairoRunConfig.
-    let cairo_run_config = CairoRunConfig { layout, relocate_mem: true, ..Default::default() };
+    let cairo_run_config = Cairo0RunConfig { layout, relocate_mem: true, ..Default::default() };
     let allow_missing_builtins = cairo_run_config.allow_missing_builtins.unwrap_or(false);
 
     // Init cairo runner.
-    let mut cairo_runner = CairoRunner::new(
-        program,
-        cairo_run_config.layout,
-        cairo_run_config.dynamic_layout_params,
-        cairo_run_config.proof_mode,
-        cairo_run_config.trace_enabled,
-        cairo_run_config.disable_trace_padding,
-    )?;
+    let mut cairo_runner = CairoRunner::new(program, &cairo_run_config.run_config()?);
 
     // Init the Cairo VM.
     let end = cairo_runner.initialize(allow_missing_builtins)?;

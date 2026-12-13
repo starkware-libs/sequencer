@@ -5,7 +5,7 @@ use expect_test::{expect, Expect};
 /// address depends on the nonce of the deploying account — if extra init transactions are added
 /// before the STRK fee token is deployed, the address must be updated. Run any failing test with
 /// `UPDATE_EXPECT=1` to refresh, then regenerate the proof fixtures by running
-/// `cargo +nightly-2026-01-15 test -p starknet_os_flow_tests --features
+/// `cargo +nightly-2026-11-30 test -p starknet_os_flow_tests --features
 /// starknet_transaction_prover/stwo_proving --release generate_proof_fixtures -- --ignored`.
 pub const EXPECTED_STRK_FEE_TOKEN_ADDRESS: Expect =
-    expect!["0x33e0bc8c50a25013533ed108f07c4ae3c43ae71de6b0a4f4eaf0fee01753265"];
+    expect!["0x6e9f5187aa547445a3eb886f8e174b2670a87e70a714aea5ec33cf8afa1422f"];
