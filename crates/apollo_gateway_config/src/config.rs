@@ -229,10 +229,6 @@ pub struct StatelessTransactionValidatorConfig {
 
     // If true, allows transactions with non-empty proof_facts or proof fields.
     pub allow_client_side_proving: bool,
-    // If true, allows proofs stamped with proof version V1.
-    pub allow_proof_version_v1: bool,
-    // If true, allows proofs stamped with proof version V2.
-    pub allow_proof_version_v2: bool,
 }
 
 impl Default for StatelessTransactionValidatorConfig {
@@ -248,8 +244,6 @@ impl Default for StatelessTransactionValidatorConfig {
             min_sierra_version: VersionId::new(1, 1, 0),
             max_sierra_version: VersionId::new(1, 10, usize::MAX),
             allow_client_side_proving: true,
-            allow_proof_version_v1: false,
-            allow_proof_version_v2: true,
             max_proof_size: 480000,
             min_proof_size: 50000,
         }
@@ -318,18 +312,6 @@ impl SerializeConfig for StatelessTransactionValidatorConfig {
                 "min_proof_size",
                 &self.min_proof_size,
                 "Minimum size in bytes of a non-empty proof.",
-                ParamPrivacyInput::Public,
-            ),
-            ser_param(
-                "allow_proof_version_v1",
-                &self.allow_proof_version_v1,
-                "If true, allows proofs stamped with proof version V1.",
-                ParamPrivacyInput::Public,
-            ),
-            ser_param(
-                "allow_proof_version_v2",
-                &self.allow_proof_version_v2,
-                "If true, allows proofs stamped with proof version V2.",
                 ParamPrivacyInput::Public,
             ),
         ]);
