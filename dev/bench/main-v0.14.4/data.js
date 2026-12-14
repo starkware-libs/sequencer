@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796298044615,
+  "lastUpdate": 1797248737164,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -1189,6 +1189,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1321.02140737,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "141143145+AvivYossef-starkware@users.noreply.github.com",
+            "name": "AvivYossef-starkware",
+            "username": "AvivYossef-starkware"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f78946affa2756c9d03107f95fadf5a4c685bc86",
+          "message": "starknet_api,blockifier: stop formatting panic data past the trace length cap (#15364)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T11:26:46Z",
+          "tree_id": "fbc5406e8ae1592ca064410c75cd258e9f0c17a6",
+          "url": "https://github.com/starkware-libs/sequencer/commit/f78946affa2756c9d03107f95fadf5a4c685bc86"
+        },
+        "date": 1797248736591,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 1062.59076749,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1481.67518544,
             "unit": "ms"
           }
         ]
