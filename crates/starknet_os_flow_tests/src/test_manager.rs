@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use blockifier::blockifier_versioned_constants::VersionedConstants;
@@ -80,7 +81,7 @@ use starknet_os::io::os_output_types::{
     TryFromOutputIter,
 };
 use starknet_os::io::test_utils::validate_kzg_segment;
-use starknet_os::runner::{run_os_stateless, DEFAULT_OS_LAYOUT};
+use starknet_os::runner::{run_os_stateless, write_cairo_pie_zip, DEFAULT_OS_LAYOUT};
 use starknet_os::test_utils::coverage::expect_hint_coverage;
 use starknet_transaction_prover::running::committer_utils::{
     commitment_state_diff_to_committer_state_diff,
@@ -106,6 +107,10 @@ use crate::utils::{
 };
 
 const SEQUENCER_ADDRESS_FELT: Felt = Felt::from_hex_unchecked(TEST_SEQUENCER_ADDRESS);
+
+/// When this environment variable is set, each OS run writes its Cairo PIE into the directory it
+/// names, as `<test name>.zip`. A test that runs the OS more than once keeps only its last PIE.
+const CAIRO_PIE_DIR_ENV_VAR: &str = "OS_FLOW_TESTS_CAIRO_PIE_DIR";
 
 pub(crate) static STRK_FEE_TOKEN_ADDRESS: LazyLock<ContractAddress> =
     LazyLock::new(calculate_strk_fee_token_address);
@@ -392,6 +397,26 @@ impl<S: FlowTestState> OsTestOutput<S> {
     pub(crate) fn expect_hint_coverage(&self, test_name: &str) {
         expect_hint_coverage(&self.runner_output.unused_hints, test_name);
     }
+
+    /// Writes the Cairo PIE of the OS run to the zip file at `zip_path`, with its extra segments
+    /// merged, the same way the OS CLI writes it.
+    pub(crate) fn write_cairo_pie(&self, zip_path: &Path) {
+        write_cairo_pie_zip(&self.runner_output.cairo_pie, zip_path).unwrap_or_else(|err| {
+            panic!("Failed to write the Cairo PIE to {}: {err}", zip_path.display())
+        });
+    }
+
+    /// Writes the Cairo PIE into the directory named by `CAIRO_PIE_DIR_ENV_VAR`, if it is set.
+    fn write_cairo_pie_if_requested(&self) {
+        let Ok(cairo_pie_dir) = std::env::var(CAIRO_PIE_DIR_ENV_VAR) else {
+            return;
+        };
+        let cairo_pie_dir = PathBuf::from(cairo_pie_dir);
+        std::fs::create_dir_all(&cairo_pie_dir).unwrap();
+        // The test harness names each test thread after its test.
+        let test_name = std::thread::current().name().unwrap_or("unnamed_test").replace("::", "__");
+        self.write_cairo_pie(&cairo_pie_dir.join(format!("{test_name}.zip")));
+    }
 }
 
 /// Holds the data needed to run the OS and create the test output.
@@ -434,13 +459,15 @@ impl<S: FlowTestState> TestRunner<S> {
                 self.private_keys.as_ref(),
             ));
 
-        OsTestOutput {
+        let test_output = OsTestOutput {
             runner_output: os_output,
             private_keys: self.private_keys,
             decompressed_state_diff,
             final_state,
             expected_values,
-        }
+        };
+        test_output.write_cairo_pie_if_requested();
+        test_output
     }
 }
 

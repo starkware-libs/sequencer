@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use apollo_starknet_os_program::{AGGREGATOR_PROGRAM, OS_PROGRAM, VIRTUAL_OS_PROGRAM};
 use blockifier::execution::contract_class::TrackedResource;
 use blockifier::state::state_api::StateReader;
@@ -239,4 +241,11 @@ pub fn run_virtual_os(
         raw_output: runner_output.raw_output,
         cairo_pie: runner_output.cairo_pie,
     })
+}
+
+/// Writes `cairo_pie` to the zip file at `zip_path`, with all of its extra segments merged into a
+/// single segment. This is the form the proving pipeline consumes.
+pub fn write_cairo_pie_zip(cairo_pie: &CairoPie, zip_path: &Path) -> std::io::Result<()> {
+    let merge_extra_segments = true;
+    cairo_pie.write_zip_file(zip_path, merge_extra_segments)
 }
