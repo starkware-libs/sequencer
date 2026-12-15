@@ -13677,6 +13677,7 @@ dependencies = [
  "starknet_proof_verifier",
  "starknet_transaction_prover",
  "strum",
+ "tempfile",
  "tokio",
 ]
 
