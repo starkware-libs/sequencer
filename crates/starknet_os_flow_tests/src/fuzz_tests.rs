@@ -88,15 +88,15 @@ static IS_CAIRO1: LazyLock<BTreeMap<ClassHash, bool>> = LazyLock::new(|| {
 
 /// Initial fuzz contract addresses.
 static FUZZ_ADDRESS_ORCHESTRATOR_EXPECT: Expect =
-    expect!["0x33695975543b69591ba4f403862647500885c3952bff37b4bbc6444065c98fc"];
+    expect!["0x1381573b0b2179f186df76b2520ffc7c95cfdd14d178c74c4793e7456184755"];
 static FUZZ_ADDRESS_CAIRO1_A_EXPECT: Expect =
-    expect!["0x79fea703800d1623061cf822c56a855a7855639d6f8023fd2a2ec637a5f8859"];
+    expect!["0x5551a9b2fb14ed5c9cdf3e072c7cac4c368f65b60aae498db862d31592c1c4"];
 static FUZZ_ADDRESS_CAIRO1_B_EXPECT: Expect =
-    expect!["0x6bd4690c251a86cfa584ecf6fedc02d63a5e8c2b982b696bf209ad7e6b4f542"];
+    expect!["0x741eea163bb6c14dacbfc2610c32645d27e064e9df26d28c6c865b24e7a7334"];
 static FUZZ_ADDRESS_CAIRO0_A_EXPECT: Expect =
-    expect!["0x260d2286bf607ce82d2e23b4ebd00a448651ec3cc4fcfdd09921eb15412e03a"];
+    expect!["0x2590a519de4cde13cca1ef08e114dcba47fbde7585acf55f7d4e6ea9474e64"];
 static FUZZ_ADDRESS_CAIRO0_B_EXPECT: Expect =
-    expect!["0xb16a443cb48dc03ee9779e943330da24c7a5f65d07e9c1a1a0041af6a98607"];
+    expect!["0x471b884663538b1bb16ef53f32ba16a25d1b67ff2c8fa49c5d3acc360417fcd"];
 static FUZZ_ADDRESS_ORCHESTRATOR: LazyLock<ContractAddress> = LazyLock::new(|| {
     ContractAddress::try_from(felt!(FUZZ_ADDRESS_ORCHESTRATOR_EXPECT.data())).unwrap()
 });
