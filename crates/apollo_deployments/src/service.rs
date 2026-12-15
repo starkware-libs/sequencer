@@ -90,8 +90,6 @@ pub static KEYS_TO_BE_REPLACED: phf::Set<&'static str> = phf_set! {
     "gateway_config.static_config.contract_class_manager_config.cairo_native_run_config.cairo_native_mode",
     "gateway_config.static_config.proof_archive_writer_config.bucket_name",
     "gateway_config.static_config.stateful_tx_validator_config.max_allowed_nonce_gap",
-    "gateway_config.static_config.stateless_tx_validator_config.allow_proof_version_v1",
-    "gateway_config.static_config.stateless_tx_validator_config.allow_proof_version_v2",
     "gateway_config.static_config.stateless_tx_validator_config.max_contract_bytecode_size",
     "gateway_config.static_config.stateless_tx_validator_config.min_gas_price",
     "http_server_config.static_config.port",

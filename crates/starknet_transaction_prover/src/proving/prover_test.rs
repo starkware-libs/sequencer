@@ -15,7 +15,7 @@ use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::insert_value_f
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::vm::runners::cairo_pie::CairoPie;
-use privacy_circuit_verify_v2::{verify_recursive_circuit, PrivacyProofOutput};
+use privacy_circuit_verify::{verify_recursive_circuit, PrivacyProofOutput};
 use privacy_prove::{
     prepare_recursive_prover_precomputes,
     privacy_recursive_prove,
