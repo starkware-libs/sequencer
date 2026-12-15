@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797248737164,
+  "lastUpdate": 1797342074656,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -1223,6 +1223,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1481.67518544,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "146624637+leo-starkware@users.noreply.github.com",
+            "name": "leo-starkware",
+            "username": "leo-starkware"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": false,
+          "id": "32ef92862a732185a42c63417cb82407b0a2bf87",
+          "message": "workspace: bump VM, compiler, native. (#15361)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-15T13:09:57Z",
+          "tree_id": "3f6bcbeb3c65e89b7d44ff75a5a26dd3ff9305d2",
+          "url": "https://github.com/starkware-libs/sequencer/commit/32ef92862a732185a42c63417cb82407b0a2bf87"
+        },
+        "date": 1797342073950,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 1007.02758857,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1522.15370274,
             "unit": "ms"
           }
         ]
