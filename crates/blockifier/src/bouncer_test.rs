@@ -37,9 +37,21 @@ use crate::execution::call_info::{
     ExtendedExecutionResources,
     OpcodeCounterMap,
 };
-use crate::fee::resources::{ComputationResources, TransactionResources};
+use crate::fee::resources::{
+    ComputationResources,
+    StarknetResources,
+    StateResources,
+    TransactionResources,
+};
 use crate::metrics::{BLOCKS_FULL_BY_RESOURCE, LABEL_NAME_BLOCK_FULL_RESOURCE};
-use crate::state::cached_state::{CachedState, StateChangesKeys, StateMaps, TransactionalState};
+use crate::state::cached_state::{
+    CachedState,
+    StateChangesCount,
+    StateChangesKeys,
+    StateMaps,
+    StorageEntry,
+    TransactionalState,
+};
 use crate::state::state_api::StateReader;
 use crate::test_utils::contracts::FeatureContractData;
 use crate::test_utils::dict_state_reader::DictStateReader;
@@ -73,12 +85,50 @@ fn block_max_capacity() -> BouncerWeights {
         n_txs: 20,
         proving_gas: GasAmount(20),
         receipt_l2_gas: GasAmount(20),
+        n_storage_points: 20,
     }
 }
 
 #[fixture]
 fn bouncer_config(block_max_capacity: BouncerWeights) -> BouncerConfig {
     BouncerConfig { block_max_capacity, builtin_instance_limits: BuiltinInstanceLimits::default() }
+}
+
+/// Offers the bouncer a transaction that accesses (reads or writes) the `accessed` storage keys,
+/// writes the `written` ones, and allocates (writes from zero to nonzero) `n_allocated` of them.
+fn try_add_tx_with_storage_keys(
+    bouncer: &mut Bouncer,
+    state: &mut CachedState<DictStateReader>,
+    block_context: &BlockContext,
+    accessed: &[StorageEntry],
+    written: &[StorageEntry],
+    n_allocated: usize,
+) -> Result<(), TransactionExecutorError> {
+    let tx_execution_summary = ExecutionSummary {
+        visited_storage_entries: accessed.iter().copied().collect(),
+        ..Default::default()
+    };
+    let tx_state_changes_keys =
+        StateChangesKeys { storage_keys: written.iter().copied().collect(), ..Default::default() };
+    bouncer.try_update(
+        &TransactionalState::create_transactional(state),
+        &tx_state_changes_keys,
+        &tx_execution_summary,
+        &CairoPrimitiveCounterMap::default(),
+        &tx_resources_with_allocated_keys(n_allocated),
+        &block_context.versioned_constants,
+        GasAmount::ZERO,
+    )
+}
+
+fn tx_resources_with_allocated_keys(n_allocated: usize) -> TransactionResources {
+    TransactionResources {
+        starknet_resources: StarknetResources {
+            state: StateResources::new_for_testing(StateChangesCount::default(), n_allocated),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 /// Pins the per-builtin proving-gas cost derived from `BuiltinInstanceLimits::default()` at a
@@ -116,6 +166,7 @@ fn test_block_weights_has_room_sierra_gas(block_max_capacity: BouncerWeights) {
         n_txs: 7,
         proving_gas: GasAmount(5),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
 
     assert!(block_max_capacity.has_room(bouncer_weights));
@@ -129,6 +180,7 @@ fn test_block_weights_has_room_sierra_gas(block_max_capacity: BouncerWeights) {
         sierra_gas: GasAmount(25),
         proving_gas: GasAmount(5),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
 
     assert!(!block_max_capacity.has_room(bouncer_weights_exceeds_max));
@@ -144,6 +196,7 @@ fn test_block_weights_has_room_sierra_gas(block_max_capacity: BouncerWeights) {
         n_txs: 7,
         proving_gas: GasAmount(5),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     }, "")]
 #[case::sierra_gas_exceeded(BouncerWeights {
         l1_gas: 20,
@@ -154,6 +207,7 @@ fn test_block_weights_has_room_sierra_gas(block_max_capacity: BouncerWeights) {
         n_txs: 7,
         proving_gas: GasAmount(5),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     }, "sierra_gas")]
 #[case::multiple_weights_exceeded(BouncerWeights {
         l1_gas: 7,
@@ -164,7 +218,12 @@ fn test_block_weights_has_room_sierra_gas(block_max_capacity: BouncerWeights) {
         n_txs: 7,
         proving_gas: GasAmount(22),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     }, "message_segment_length, state_diff_size, proving_gas")]
+#[case::storage_points_exceeded(BouncerWeights {
+        n_storage_points: 21,
+        ..BouncerWeights::empty()
+    }, "n_storage_points")]
 fn test_block_weights_exceeded(
     #[case] accumulated_weight: BouncerWeights,
     #[case] exceeded_list: String,
@@ -191,6 +250,7 @@ fn test_block_weights_has_room_n_txs(
         n_txs,
         proving_gas: GasAmount(7),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
 
     assert_eq!(block_max_capacity.has_room(bouncer_weights), has_room);
@@ -220,6 +280,7 @@ fn test_block_weights_has_room_n_txs(
         n_txs: 1,
         proving_gas: GasAmount(10),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     },
     casm_hash_computation_data_sierra_gas: CasmHashComputationData{
         class_hash_to_casm_hash_computation_gas: HashMap::from([
@@ -255,6 +316,7 @@ fn test_bouncer_update(#[case] initial_bouncer: Bouncer) {
         n_txs: 1,
         proving_gas: GasAmount(5),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
 
     let class_hash_to_casm_hash_computation_gas_to_update =
@@ -355,6 +417,7 @@ fn test_bouncer_try_update_gas_based(#[case] scenario: &'static str, block_conte
         sierra_gas: GasAmount(20),
         proving_gas: proving_gas_max_capacity,
         receipt_l2_gas: GasAmount(20),
+        n_storage_points: 20,
     };
     let bouncer_config = BouncerConfig { block_max_capacity, builtin_instance_limits };
 
@@ -367,6 +430,7 @@ fn test_bouncer_try_update_gas_based(#[case] scenario: &'static str, block_conte
         n_txs: 10,
         proving_gas: GasAmount(10),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
     let accumulated_weights = TxWeights { bouncer_weights, ..Default::default() };
 
@@ -422,6 +486,7 @@ fn test_block_full_metric_recorded_once_per_block(block_context: BlockContext) {
         sierra_gas: GasAmount(20),
         proving_gas: BouncerWeights::default().proving_gas,
         receipt_l2_gas: GasAmount(20),
+        n_storage_points: 20,
     };
     let bouncer_config = BouncerConfig {
         block_max_capacity,
@@ -437,6 +502,7 @@ fn test_block_full_metric_recorded_once_per_block(block_context: BlockContext) {
             n_txs: 10,
             proving_gas: GasAmount(10),
             receipt_l2_gas: GasAmount(0),
+            n_storage_points: 0,
         },
         ..Default::default()
     };
@@ -541,6 +607,7 @@ fn test_bouncer_try_update_n_txs(
         n_txs: 19,
         proving_gas: GasAmount(10),
         receipt_l2_gas: GasAmount(0),
+        n_storage_points: 0,
     };
 
     let accumulated_weights = TxWeights { bouncer_weights, ..Default::default() };
@@ -587,15 +654,16 @@ fn test_bouncer_try_update_n_txs(
             n_events: 10,
             state_diff_size: 14,
             sierra_gas: GasAmount(
-                542410,
+                1911010,
             ),
             n_txs: 20,
             proving_gas: GasAmount(
-                393610,
+                1508010,
             ),
             receipt_l2_gas: GasAmount(
                 0,
             ),
+            n_storage_points: 4,
         }
     "#]]
     .assert_debug_eq(&bouncer.accumulated_weights.bouncer_weights);
@@ -619,7 +687,140 @@ fn test_bouncer_try_update_n_txs(
     assert_matches!(result, Err(TransactionExecutorError::BlockFull));
 }
 
+/// Storage points per block: 1 per key read, 3 per key written, and 4 per key allocated (written
+/// from zero to nonzero). A key counts once per block, however many transactions touch it; the
+/// block closes once it reaches the limit.
+#[rstest]
+fn test_bouncer_storage_points_limit(
+    block_context: BlockContext,
+    mut state: CachedState<DictStateReader>,
+) {
+    let [key_a, key_b, key_c, key_d] =
+        [1_u8, 2, 3, 4].map(|id| (contract_address!(id), storage_key!(id)));
+    let block_max_capacity =
+        BouncerWeights { n_storage_points: 11, ..BouncerConfig::max().block_max_capacity };
+    let mut bouncer = Bouncer::new(BouncerConfig { block_max_capacity, ..BouncerConfig::max() });
+    let mut try_add_tx = |accessed: &[StorageEntry], written: &[StorageEntry], n_allocated| {
+        let result = try_add_tx_with_storage_keys(
+            &mut bouncer,
+            &mut state,
+            &block_context,
+            accessed,
+            written,
+            n_allocated,
+        );
+        (result, bouncer.get_bouncer_weights().n_storage_points)
+    };
+
+    // Reads A: +1.
+    assert_matches!(try_add_tx(&[key_a], &[], 0), (Ok(()), 1));
+    // Allocates B: +4.
+    assert_matches!(try_add_tx(&[key_b], &[key_b], 1), (Ok(()), 5));
+    // Reads A and writes B again: +0.
+    assert_matches!(try_add_tx(&[key_a, key_b], &[key_b], 0), (Ok(()), 5));
+    // Only reads B, which was written: +0.
+    assert_matches!(try_add_tx(&[key_b], &[], 0), (Ok(()), 5));
+    // Writes C, which already has a value: +3.
+    assert_matches!(try_add_tx(&[key_c], &[key_c], 0), (Ok(()), 8));
+    // Writes A, which was only read: +2.
+    assert_matches!(try_add_tx(&[key_a], &[key_a], 0), (Ok(()), 10));
+    // Allocates B again (it was set back to zero): +1, so the block reaches exactly the limit.
+    assert_matches!(try_add_tx(&[key_b], &[key_b], 1), (Ok(()), 11));
+    // Reads D: no room.
+    assert_matches!(try_add_tx(&[key_d], &[], 0), (Err(TransactionExecutorError::BlockFull), 11));
+    // Writes D: no room.
+    assert_matches!(
+        try_add_tx(&[key_d], &[key_d], 0),
+        (Err(TransactionExecutorError::BlockFull), 11)
+    );
+}
+
+/// A transaction fits a block only if its storage points are within the limit (3).
+#[rstest]
+#[case::existing_key_write_at_limit(&[1], &[1], 0, 3)]
+#[case::reads_above_limit(&[1, 2, 3, 4], &[], 0, 4)]
+#[case::allocating_write_above_limit(&[1], &[1], 1, 4)]
+fn test_transaction_storage_points_within_max_capacity(
+    #[case] accessed_ids: &[u8],
+    #[case] written_ids: &[u8],
+    #[case] n_allocated: usize,
+    #[case] expected_n_storage_points: usize,
+    block_context: BlockContext,
+    mut state: CachedState<DictStateReader>,
+) {
+    const MAX_N_STORAGE_POINTS: usize = 3;
+    let block_max_capacity = BouncerWeights {
+        n_storage_points: MAX_N_STORAGE_POINTS,
+        ..BouncerConfig::max().block_max_capacity
+    };
+    let bouncer_config = BouncerConfig { block_max_capacity, ..BouncerConfig::max() };
+    let tx_execution_summary = ExecutionSummary {
+        visited_storage_entries: accessed_ids
+            .iter()
+            .map(|id| (contract_address!(*id), storage_key!(*id)))
+            .collect(),
+        ..Default::default()
+    };
+    let tx_state_changes_keys = StateChangesKeys {
+        storage_keys: written_ids
+            .iter()
+            .map(|id| (contract_address!(*id), storage_key!(*id)))
+            .collect(),
+        ..Default::default()
+    };
+
+    let result = verify_tx_weights_within_max_capacity(
+        &TransactionalState::create_transactional(&mut state),
+        &tx_execution_summary,
+        &CairoPrimitiveCounterMap::default(),
+        &tx_resources_with_allocated_keys(n_allocated),
+        &tx_state_changes_keys,
+        &bouncer_config,
+        &block_context.versioned_constants,
+        GasAmount::ZERO,
+    );
+
+    if expected_n_storage_points <= MAX_N_STORAGE_POINTS {
+        assert_matches!(result, Ok(()));
+    } else {
+        assert_matches!(
+            result,
+            Err(TransactionExecutionError::TransactionTooLarge { tx_size, .. })
+                if tx_size.n_storage_points == expected_n_storage_points
+        );
+    }
+}
+
 /// This test verifies that `get_tx_weights` returns a reasonable casm hash computation data.
+/// A contract tree traversal costs the same as a storage read, but it is not a storage point.
+#[rstest]
+fn test_contract_tree_traversals_are_priced_but_not_limited(block_context: BlockContext) {
+    let state = CachedState::new(DictStateReader::default());
+    let tx_weights = |n_visited_storage_entries, n_visited_contract_entries| {
+        get_tx_weights(
+            &state,
+            &HashSet::new(),
+            n_visited_storage_entries,
+            n_visited_contract_entries,
+            &TransactionResources::default(),
+            &StateMaps::default().keys(),
+            &block_context.versioned_constants,
+            &CairoPrimitiveCounterMap::default(),
+            &BouncerConfig::default(),
+            GasAmount::ZERO,
+        )
+        .unwrap()
+        .bouncer_weights
+    };
+
+    let storage_reads_weights = tx_weights(3, 0);
+    let contract_accesses_weights = tx_weights(0, 3);
+    assert_eq!(storage_reads_weights.n_storage_points, 3);
+    assert_eq!(contract_accesses_weights.n_storage_points, 0);
+    assert_eq!(contract_accesses_weights.sierra_gas, storage_reads_weights.sierra_gas);
+    assert_eq!(contract_accesses_weights.proving_gas, storage_reads_weights.proving_gas);
+}
+
 #[rstest]
 fn test_get_tx_weights_with_casm_hash_computation(block_context: BlockContext) {
     // Set up state with declared contracts.
@@ -803,7 +1004,7 @@ fn test_proving_gas_minus_sierra_gas_equals_builtin_gas(
         if casm_hash_computation_cairo_primitives.is_empty() { 0 } else { 1 };
 
     let mut additional_os_cairo_primitives = cairo_primitive_counter_map(
-        get_patricia_update_resources(n_visited_storage_entries, 0).prover_builtins(),
+        get_patricia_update_resources(n_visited_storage_entries).prover_builtins(),
     );
     add_maps(&mut additional_os_cairo_primitives, &casm_hash_computation_cairo_primitives);
 
