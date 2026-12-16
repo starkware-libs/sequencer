@@ -10,7 +10,7 @@ use starknet_api::core::{ClassHash, ContractAddress};
 use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::filled_tree::tree::FilledTree;
 use starknet_patricia_storage::map_storage::MapStorage;
-use starknet_types_core::felt::Felt;
+use starknet_types_core::felt::{Felt, NonZeroFelt};
 use starknet_types_core::hash::{Blake2Felt252, StarkHash};
 
 use crate::block_committer::commit::commit_block;
@@ -144,7 +144,7 @@ async fn test_commit_block_uses_the_hash_function_of_the_storage() {
     assert_eq!(filled_forest.get_compiled_class_root_hash(), HashOutput(expected_root));
 }
 
-/// A storage trie with one leaf is an edge node from the root to the leaf.
+/// A storage trie with one leaf is an edge node from the root to the hash of the key.
 #[tokio::test]
 async fn test_blake2s_storage_trie_root() {
     let (key, value) = (Felt::from(7_u8), Felt::from(9_u8));
@@ -157,7 +157,10 @@ async fn test_blake2s_storage_trie_root() {
     })
     .await;
 
-    let expected_root = Blake2Felt252::hash(&value, &key) + Felt::from(251_u8);
+    let leaf_index_bound = NonZeroFelt::try_from(Felt::TWO.pow(251_u8)).unwrap();
+    let path_to_leaf = Blake2Felt252::hash_single(&key).mod_floor(&leaf_index_bound);
+    assert_ne!(path_to_leaf, key);
+    let expected_root = Blake2Felt252::hash(&value, &path_to_leaf) + Felt::from(251_u8);
     assert_eq!(
         filled_forest.storage_tries[&*FIRST_CONTRACT_ADDRESS].get_root_hash(),
         HashOutput(expected_root)

@@ -86,7 +86,7 @@ static ACCESSED_KEYS: LazyLock<AccessedKeys> = LazyLock::new(|| AccessedKeys {
 });
 
 static EXPECTED_ACCESSED_KEYS_DIGEST: LazyLock<[u8; 32]> = LazyLock::new(|| {
-    let mut leaves_request = LeavesRequest::from(&*ACCESSED_KEYS);
+    let mut leaves_request = LeavesRequest::new::<TreeHashFunctionImpl>(&ACCESSED_KEYS);
     let sorted_leaves = leaves_request.sorted();
     accessed_keys_digest(&sorted_leaves)
 });

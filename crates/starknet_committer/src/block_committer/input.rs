@@ -9,6 +9,7 @@ use starknet_patricia::patricia_merkle_tree::node_data::leaf::{LeafModifications
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
 
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::types::{class_hash_into_node_index, CompiledClassHash};
 
 #[cfg(test)]
@@ -249,16 +250,17 @@ impl StateDiff {
     }
 
     /// For each modified contract calculates it's actual storage updates.
-    pub(crate) fn actual_storage_updates(
+    pub(crate) fn actual_storage_updates<TH: ForestHashFunction>(
         &self,
     ) -> HashMap<ContractAddress, LeafModifications<StarknetStorageValue>> {
         self.accessed_addresses()
             .iter()
             .map(|address| {
                 let updates = match self.storage_updates.get(address) {
-                    Some(inner_updates) => {
-                        inner_updates.iter().map(|(key, value)| (key.into(), *value)).collect()
-                    }
+                    Some(inner_updates) => inner_updates
+                        .iter()
+                        .map(|(key, value)| (TH::storage_leaf_index(key), *value))
+                        .collect(),
                     None => HashMap::new(),
                 };
                 (**address, updates)

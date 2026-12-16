@@ -48,7 +48,8 @@ pub async fn commit_block<
     trie_reader: &mut Reader,
     measurements: &mut M,
 ) -> BlockCommitmentResult<(FilledForest, DeletedNodes)> {
-    let mut modified_indices: ForestModifiedIndices = (&input.state_diff).into();
+    let mut modified_indices =
+        ForestModifiedIndices::new::<Reader::HashFunction>(&input.state_diff);
     let n_contracts_trie_modifications = modified_indices.n_contracts_trie_modifications();
     let forest_sorted_indices = modified_indices.as_sorted_indices();
 
@@ -108,7 +109,8 @@ where
         .await
         .map_err(|e| BlockCommitmentError::from(ForestError::from(e)))?;
 
-    let mut modified_indices: ForestModifiedIndices = (&input.state_diff).into();
+    let mut modified_indices =
+        ForestModifiedIndices::new::<Storage::HashFunction>(&input.state_diff);
     let n_contracts_trie_modifications = modified_indices.n_contracts_trie_modifications();
     let forest_sorted_indices = modified_indices.as_sorted_indices();
 
@@ -236,10 +238,10 @@ impl ForestModifiedIndices {
     }
 }
 
-impl From<&StateDiff> for ForestModifiedIndices {
-    fn from(state_diff: &StateDiff) -> Self {
+impl ForestModifiedIndices {
+    fn new<TH: ForestHashFunction>(state_diff: &StateDiff) -> Self {
         let (storage_tries_indices, contracts_trie_indices, classes_trie_indices) =
-            get_all_modified_indices(state_diff);
+            get_all_modified_indices::<TH>(state_diff);
         Self { storage_tries_indices, contracts_trie_indices, classes_trie_indices }
     }
 }
@@ -255,7 +257,7 @@ pub struct CommitReadPhaseOutput<'a> {
 /// Read phase of `commit_block`: loads the original forest skeleton from storage.
 pub async fn commit_block_read_phase<
     'a,
-    Reader: ForestReader + Send,
+    Reader: ForestReader + ForestHasher + Send,
     M: MeasurementsTrait + Send,
 >(
     input: &Input<Reader::InitialReadContext>,
@@ -264,7 +266,7 @@ pub async fn commit_block_read_phase<
     trie_reader: &mut Reader,
     measurements: &mut M,
 ) -> BlockCommitmentResult<CommitReadPhaseOutput<'a>> {
-    let actual_storage_updates = input.state_diff.actual_storage_updates();
+    let actual_storage_updates = input.state_diff.actual_storage_updates::<Reader::HashFunction>();
     let actual_classes_updates = input.state_diff.actual_classes_updates();
     // Record the number of modifications.
     measure_number_of_modifications(
@@ -432,7 +434,7 @@ type ContractsTrieIndices = Vec<NodeIndex>;
 type ClassesTrieIndices = Vec<NodeIndex>;
 
 /// Returns all modified indices in the given state diff.
-pub(crate) fn get_all_modified_indices(
+pub(crate) fn get_all_modified_indices<TH: ForestHashFunction>(
     state_diff: &StateDiff,
 ) -> (StorageTriesIndices, ContractsTrieIndices, ClassesTrieIndices) {
     let accessed_addresses = state_diff.accessed_addresses();
@@ -449,7 +451,7 @@ pub(crate) fn get_all_modified_indices(
         .iter()
         .map(|address| {
             let indices: Vec<NodeIndex> = match state_diff.storage_updates.get(address) {
-                Some(updates) => updates.keys().map(NodeIndex::from).collect(),
+                Some(updates) => updates.keys().map(TH::storage_leaf_index).collect(),
                 None => Vec::new(),
             };
             (**address, indices)

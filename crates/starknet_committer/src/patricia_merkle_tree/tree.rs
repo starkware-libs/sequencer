@@ -14,6 +14,7 @@ use crate::block_committer::input::{contract_address_into_node_index, StarknetSt
 use crate::db::db_layout::DbLayout;
 use crate::db::facts_db::FactsNodeLayout;
 use crate::db::trie_traversal::{fetch_contract_storage_paths, fetch_patricia_paths};
+use crate::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::{
     class_hash_into_node_index,
@@ -63,8 +64,8 @@ pub struct SortedLeavesRequest<'a> {
     pub storage_sorted: HashMap<NodeIndex, SortedLeafIndices<'a>>,
 }
 
-impl From<&AccessedKeys> for LeavesRequest {
-    fn from(accessed_keys: &AccessedKeys) -> Self {
+impl LeavesRequest {
+    pub fn new<TH: ForestHashFunction>(accessed_keys: &AccessedKeys) -> Self {
         let contract_storage_leaf_indices: HashMap<NodeIndex, Vec<NodeIndex>> = accessed_keys
             .storage_keys
             .iter()
@@ -72,7 +73,7 @@ impl From<&AccessedKeys> for LeavesRequest {
                 accumulator
                     .entry(contract_address_into_node_index(address))
                     .or_default()
-                    .push(NodeIndex::from(&StarknetStorageKey(*key)));
+                    .push(TH::storage_leaf_index(&StarknetStorageKey(*key)));
                 accumulator
             });
         Self {
@@ -223,7 +224,7 @@ pub async fn fetch_previous_and_new_patricia_paths(
     contracts_trie_root_hashes: RootHashes,
     accessed_keys: &AccessedKeys,
 ) -> TraversalResult<StarknetForestProofs> {
-    let mut leaves_request = LeavesRequest::from(accessed_keys);
+    let mut leaves_request = LeavesRequest::new::<TreeHashFunctionImpl>(accessed_keys);
 
     let SortedLeavesRequest { class_sorted, contract_sorted, storage_sorted } =
         leaves_request.sorted();
