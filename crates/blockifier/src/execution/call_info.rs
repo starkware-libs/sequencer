@@ -7,7 +7,7 @@ use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
 use itertools::Itertools;
 use serde::Serialize;
 use starknet_api::block::{BlockHash, BlockNumber};
-use starknet_api::core::{ClassHash, ContractAddress, L1Address};
+use starknet_api::core::{ClassHash, ContractAddress, L1Address, BLOCK_HASH_TABLE_ADDRESS};
 use starknet_api::execution_resources::{GasAmount, GasVector};
 use starknet_api::state::StorageKey;
 use starknet_api::transaction::fields::GasVectorComputationMode;
@@ -26,6 +26,10 @@ use crate::execution::syscalls::vm_syscall_utils::SyscallUsageMap;
 use crate::state::cached_state::StorageEntry;
 use crate::transaction::objects::ExecutionResourcesTraits;
 use crate::utils::u64_from_usize;
+
+#[cfg(test)]
+#[path = "call_info_test.rs"]
+mod call_info_test;
 
 #[cfg_attr(feature = "transaction_serde", derive(serde::Deserialize))]
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
@@ -583,12 +587,22 @@ impl CallInfo {
         })
     }
 
+    /// Storage-trie leaves the OS needs to replay this call: the keys accessed in the call's own
+    /// storage, and a `(BLOCK_HASH_TABLE_ADDRESS, block_number)` entry for each block number
+    /// queried via `get_block_hash`. Inner calls are not traversed — use `CallInfo::iter` to walk
+    /// the tree.
     pub fn get_visited_storage_entries(&self) -> impl Iterator<Item = StorageEntry> + '_ {
         let storage_address = self.call.storage_address;
+        let block_hash_entries = self
+            .storage_access_tracker
+            .accessed_blocks
+            .iter()
+            .map(|block_number| (BLOCK_HASH_TABLE_ADDRESS, StorageKey::from(block_number.0)));
         self.storage_access_tracker
             .accessed_storage_keys
             .iter()
             .map(move |key| (storage_address, *key))
+            .chain(block_hash_entries)
     }
 
     /// Contract addresses whose contracts-trie leaf the OS needs to replay this call: the call's
