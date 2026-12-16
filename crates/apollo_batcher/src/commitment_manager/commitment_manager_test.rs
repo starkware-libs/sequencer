@@ -29,6 +29,7 @@ use crate::commitment_manager::commitment_manager_impl::{
     CommitmentManager,
 };
 use crate::commitment_manager::errors::CommitmentManagerError;
+use crate::commitment_manager::types::CommitmentTaskOutput;
 use crate::test_utils::{
     get_number_of_items_in_channel_from_receiver,
     get_number_of_items_in_channel_from_sender,
@@ -611,4 +612,54 @@ async fn test_revert_result_at_getting_commitments(mut mock_dependencies: MockDe
     .await;
     wait_for_n_items(&mut commitment_manager.results_receiver, 3).await;
     commitment_manager.get_commitment_results();
+}
+
+async fn write_first_block_with_partial_block_hash(
+    mut mock_dependencies: MockDependencies,
+    configured_block_hash: Option<BlockHash>,
+) {
+    add_initial_heights(&mut mock_dependencies);
+    mock_dependencies
+        .storage_reader
+        .expect_get_parent_hash_and_partial_block_hash_components()
+        .returning(|height| get_dummy_parent_hash_and_partial_block_hash_components(&height));
+    mock_dependencies
+        .storage_writer
+        .expect_set_global_root_and_block_hash()
+        .times(usize::from(configured_block_hash.is_none()))
+        .returning(|_, _, _| Ok(()));
+    let (mut commitment_manager, storage_reader, mut storage_writer) =
+        create_commitment_manager(mock_dependencies).await;
+
+    commitment_manager
+        .write_commitment_results_to_storage(
+            vec![CommitmentTaskOutput {
+                response: CommitBlockResponse::default(),
+                height: INITIAL_HEIGHT,
+                state_commitment_infos: None,
+            }],
+            &Some(FirstBlockWithPartialBlockHash {
+                block_number: INITIAL_HEIGHT,
+                block_hash: configured_block_hash,
+                ..Default::default()
+            }),
+            storage_reader,
+            &mut storage_writer,
+        )
+        .unwrap();
+}
+
+#[rstest]
+#[tokio::test]
+#[should_panic(expected = "does not match the configured block hash")]
+async fn test_first_block_with_partial_block_hash_mismatch(mock_dependencies: MockDependencies) {
+    write_first_block_with_partial_block_hash(mock_dependencies, Some(BlockHash::default())).await;
+}
+
+#[rstest]
+#[tokio::test]
+async fn test_first_block_with_partial_block_hash_without_configured_hash(
+    mock_dependencies: MockDependencies,
+) {
+    write_first_block_with_partial_block_hash(mock_dependencies, None).await;
 }

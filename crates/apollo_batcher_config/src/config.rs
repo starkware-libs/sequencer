@@ -96,7 +96,8 @@ impl Default for PreconfirmedCendeConfig {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct FirstBlockWithPartialBlockHash {
     pub block_number: BlockNumber,
-    pub block_hash: BlockHash,
+    /// If None, the calculated hash of the block is not verified.
+    pub block_hash: Option<BlockHash>,
     pub parent_block_hash: BlockHash,
 }
 

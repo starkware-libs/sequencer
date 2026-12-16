@@ -291,8 +291,8 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
                 ..
             }) = first_block_with_partial_block_hash.as_ref()
             {
-                if height == *block_number {
-                    assert_eq!(
+                match expected_block_hash {
+                    Some(expected_block_hash) if height == *block_number => assert_eq!(
                         *expected_block_hash,
                         block_hash.expect(
                             "The block hash of the first new block should be finalized and \
@@ -300,7 +300,11 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
                         ),
                         "The calculated block hash of the first new block ({block_hash:?}) does \
                          not match the configured block hash ({expected_block_hash:?})"
-                    );
+                    ),
+                    None if height == *block_number => {
+                        info!("No block hash is configured for block {height}; not verifying it.")
+                    }
+                    Some(_) | None => {}
                 }
             }
 
