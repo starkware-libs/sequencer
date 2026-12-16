@@ -16,8 +16,13 @@ use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
 use starknet_api::core::{ClassHash, CompiledClassHash, StateDiffCommitment};
 use starknet_api::hash::PoseidonHash;
 use starknet_api::state::ThinStateDiff;
-use starknet_committer::db::forest_trait::ForestMetadataType;
-use starknet_committer::db::index_db::db::IndexDb;
+use starknet_committer::db::forest_trait::{ForestMetadataType, StorageInitializer};
+use starknet_committer::db::index_db::db::{IndexDb, IndexLayoutHasher};
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_patricia_storage::map_storage::MapStorage;
 use tracing_test::traced_test;
 
@@ -33,7 +38,11 @@ use crate::metrics::{
 mod request_paths_and_commit_block_tests;
 
 pub type ApolloTestStorage = MapStorage;
-pub type ApolloTestCommitter = Committer<ApolloTestStorage, IndexDb<ApolloTestStorage>>;
+pub type ApolloTestCommitter<H = TreeHashFunctionImpl> =
+    Committer<ApolloTestStorage, IndexDb<ApolloTestStorage, H>>;
+
+pub trait TestHashFunction: ForestHashFunction + IndexLayoutHasher {}
+impl<H: ForestHashFunction + IndexLayoutHasher> TestHashFunction for H {}
 
 impl StorageConstructor for ApolloTestStorage {
     fn create_storage(_db_path: PathBuf, _storage_config: Self::Config) -> Self {
@@ -43,6 +52,26 @@ impl StorageConstructor for ApolloTestStorage {
 
 async fn new_test_committer() -> ApolloTestCommitter {
     Committer::new(CommitterConfig { verify_state_diff_hash: false, ..Default::default() }).await
+}
+
+async fn open_storage_with_hash_function<H: TestHashFunction>(
+    storage: ApolloTestStorage,
+    offset: u64,
+) -> ApolloTestStorage {
+    let mut forest_storage = IndexDb::<ApolloTestStorage, H>::new(storage);
+    ApolloTestCommitter::<H>::verify_tree_hash_function(&mut forest_storage, BlockNumber(offset))
+        .await;
+    forest_storage.consume_storage()
+}
+
+#[tokio::test]
+#[should_panic(
+    expected = "holds blake2s tries, but the committer is configured with pedersen_poseidon"
+)]
+async fn blake2s_storage_rejects_a_pedersen_poseidon_committer() {
+    let storage =
+        open_storage_with_hash_function::<Blake2sTreeHashFunction>(MapStorage::default(), 0).await;
+    open_storage_with_hash_function::<TreeHashFunctionImpl>(storage, 0).await;
 }
 
 /// Enables pruning with the default config, for tests that tune it.
