@@ -1,7 +1,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use apollo_committer_config::config::{CommitmentInfosPruningConfig, CommitterConfig};
+use apollo_committer_config::config::{
+    ApolloCommitterConfig,
+    CommitmentInfosPruningConfig,
+    CommitterConfig,
+    TreeHashFunctionType,
+};
 use apollo_committer_types::committer_types::{
     CommitBlockRequest,
     RevertBlockRequest,
@@ -31,7 +36,7 @@ use starknet_patricia_storage::map_storage::MapStorage;
 use tracing_test::traced_test;
 
 use super::Committer;
-use crate::committer::StorageConstructor;
+use crate::committer::{ApolloCommitter, StorageConstructor};
 use crate::metrics::{
     register_metrics,
     COMMITTER_BLOCK_COMMIT_LATENCY,
@@ -60,6 +65,22 @@ async fn new_test_committer() -> ApolloTestCommitter {
 
 async fn new_test_committer_of_hash_function<H: TestHashFunction>() -> ApolloTestCommitter<H> {
     Committer::new(CommitterConfig { verify_state_diff_hash: false, ..Default::default() }).await
+}
+
+#[tokio::test]
+async fn apollo_committer_uses_the_configured_tree_hash_function() {
+    let db_dir = tempfile::tempdir().unwrap();
+    let config = ApolloCommitterConfig {
+        db_path: db_dir.path().to_path_buf(),
+        tree_hash_function: TreeHashFunctionType::Blake2s,
+        ..Default::default()
+    };
+    assert!(matches!(ApolloCommitter::new(config).await, ApolloCommitter::Blake2s(_)));
+
+    let db_dir = tempfile::tempdir().unwrap();
+    let config =
+        ApolloCommitterConfig { db_path: db_dir.path().to_path_buf(), ..Default::default() };
+    assert!(matches!(ApolloCommitter::new(config).await, ApolloCommitter::PedersenPoseidon(_)));
 }
 
 async fn open_storage_with_hash_function<H: TestHashFunction>(
