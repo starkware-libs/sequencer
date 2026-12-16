@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use apollo_committer::committer::StorageConstructor;
+use apollo_committer::committer::{Committer, StorageConstructor};
 use apollo_committer_config::config::{ApolloCommitterConfig, ApolloStorage};
 use apollo_storage::db::DbConfig;
 use apollo_storage::state::StateStorageReader;
@@ -37,12 +37,15 @@ use starknet_committer::block_committer::measurements_util::{
 };
 use starknet_committer::db::forest_trait::{
     EmptyInitialReadContext,
+    ForestMetadata,
     ForestMetadataType,
     ForestWriterWithMetadata,
     StorageInitializer,
 };
+use starknet_committer::db::index_db::db::IndexLayoutHasher;
 use starknet_committer::db::index_db::{IndexDb, IndexDbReadContext};
 use starknet_committer::db::serde_db_utils::{serialize_felt_no_packing, DbBlockNumber};
+use starknet_committer::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 use starknet_committer::patricia_merkle_tree::types::CompiledClassHash as CommitterCompiledClassHash;
 use starknet_patricia_storage::storage_trait::{DbValue, Storage};
 use starknet_types_core::felt::{Felt, NonZeroFelt};
@@ -273,8 +276,8 @@ impl TreeKey for ClassHash {
 }
 
 /// Shared mutable state: the DB and running `StateRoots` threaded across all commits.
-struct CommitState<S: Storage> {
-    committer_db: IndexDb<S>,
+struct CommitState<S: Storage, H = TreeHashFunctionImpl> {
+    committer_db: IndexDb<S, H>,
     state_roots: StateRoots,
     num_commits: usize,
 }
@@ -285,9 +288,9 @@ fn shr_one(felt: Felt) -> Felt {
 }
 
 /// Commits a state diff to the shared `CommitState`.
-async fn commit_state_diff<S: Storage + Send>(
+async fn commit_state_diff<S: Storage + Send, H: ForestHashFunction + IndexLayoutHasher>(
     state_diff: StateDiff,
-    commit_state: &Mutex<CommitState<S>>,
+    commit_state: &Mutex<CommitState<S, H>>,
 ) {
     let mut guard = commit_state.lock().await;
     let input = Input {
@@ -329,12 +332,16 @@ async fn commit_state_diff<S: Storage + Send>(
 /// splits the remaining range into two parallel sub-requests.
 ///
 /// This is a boxed future because it recurses.
-fn process_request<K: TreeKey, S: Storage + Send + 'static>(
+fn process_request<
+    K: TreeKey,
+    S: Storage + Send + 'static,
+    H: ForestHashFunction + IndexLayoutHasher,
+>(
     reader: Arc<StorageReader>,
     request: TreeRequest<K>,
     block_target: BlockNumber,
     size_limit: usize,
-    commit_state: Arc<Mutex<CommitState<S>>>,
+    commit_state: Arc<Mutex<CommitState<S, H>>>,
 ) -> Pin<Box<dyn Future<Output = Result<(), SnapSyncError>> + Send>> {
     Box::pin(async move {
         let (state_diff, actual_end) = K::scan(&reader, &request, block_target, size_limit)?;
@@ -435,7 +442,11 @@ pub struct SnapSyncArgs {
 /// batches, and logs root hashes.
 ///
 /// Trees are processed in order: storage trees (one per contract), contracts tree, classes tree.
-pub async fn run_snap_sync(
+pub async fn run_snap_sync(args: SnapSyncArgs) {
+    run_snap_sync_of_hash_function::<TreeHashFunctionImpl>(args).await
+}
+
+async fn run_snap_sync_of_hash_function<H: ForestHashFunction + IndexLayoutHasher>(
     SnapSyncArgs { block_target, size_limit, batcher_path_prefix, committer_db_path, chain_id }: SnapSyncArgs,
 ) {
     let storage_config = StorageConfig {
@@ -450,11 +461,19 @@ pub async fn run_snap_sync(
 
     let committer_config =
         ApolloCommitterConfig { db_path: committer_db_path, ..Default::default() };
+    let mut committer_db = IndexDb::<_, H>::new(ApolloStorage::create_storage(
+        committer_config.db_path,
+        committer_config.storage_config,
+    ));
+    let offset = committer_db
+        .read_metadata(ForestMetadataType::CommitmentOffset)
+        .await
+        .expect("Failed to read the commitment offset from the committer storage");
+    assert!(offset.is_none(), "Snap sync needs a committer storage with no committed blocks.");
+    Committer::<ApolloStorage, _>::verify_tree_hash_function(&mut committer_db, BlockNumber(0))
+        .await;
     let commit_state = Arc::new(Mutex::new(CommitState {
-        committer_db: IndexDb::new(ApolloStorage::create_storage(
-            committer_config.db_path,
-            committer_config.storage_config,
-        )),
+        committer_db,
         state_roots: StateRoots::EMPTY,
         num_commits: 0,
     }));
@@ -521,7 +540,7 @@ pub async fn run_snap_sync(
             ),
             (
                 ForestMetadataType::StateRoot(DbBlockNumber(block_target)),
-                serialize_felt_no_packing(final_state.state_roots.global_root().0),
+                serialize_felt_no_packing(H::global_root(&final_state.state_roots).0),
             ),
         ]))
         .await
