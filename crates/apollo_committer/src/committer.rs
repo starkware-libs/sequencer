@@ -571,7 +571,7 @@ where
             commit_block(input, &mut self.forest_storage, measurements)
                 .await
                 .map_err(|err| self.map_internal_error(err))?;
-        let global_root = filled_forest.state_roots().global_root();
+        let global_root = ForestDB::HashFunction::global_root(&filled_forest.state_roots());
         Ok(CommitStateDiffOutput { filled_forest, global_root, deleted_nodes })
     }
 

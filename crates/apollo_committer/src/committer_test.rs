@@ -55,6 +55,10 @@ impl StorageConstructor for ApolloTestStorage {
 }
 
 async fn new_test_committer() -> ApolloTestCommitter {
+    new_test_committer_of_hash_function().await
+}
+
+async fn new_test_committer_of_hash_function<H: TestHashFunction>() -> ApolloTestCommitter<H> {
     Committer::new(CommitterConfig { verify_state_diff_hash: false, ..Default::default() }).await
 }
 
