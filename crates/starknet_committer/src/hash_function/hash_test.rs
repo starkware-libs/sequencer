@@ -9,17 +9,19 @@ use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     NodeData,
     PathToBottom,
 };
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::TreeHashFunction;
-use starknet_types_core::felt::Felt;
+use starknet_types_core::felt::{Felt, NonZeroFelt};
 use starknet_types_core::hash::{Blake2Felt252, Pedersen};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
     IndexLayoutStarknetStorageValue,
 };
 use crate::hash_function::hash::{
+    low_251_bits,
     Blake2sTreeHashFunction,
     ForestHashFunction,
     TreeHashFunctionImpl,
@@ -260,5 +262,31 @@ fn test_global_root_per_hash_function() {
     assert_eq!(
         Blake2sTreeHashFunction::global_root(&StateRoots::EMPTY),
         GlobalRoot::ROOT_OF_EMPTY_STATE
+    );
+}
+
+#[test]
+fn test_low_251_bits() {
+    let leaf_index_bound = Felt::TWO.pow(251_u8);
+    assert_eq!(low_251_bits(leaf_index_bound - Felt::ONE), leaf_index_bound - Felt::ONE);
+    assert_eq!(low_251_bits(leaf_index_bound + Felt::THREE), Felt::THREE);
+    assert_eq!(low_251_bits(Felt::MAX), Felt::MAX - leaf_index_bound);
+}
+
+#[test]
+fn test_storage_leaf_index_per_hash_function() {
+    let key = Felt::from(7_u8);
+    let storage_key = StarknetStorageKey::try_from(key).unwrap();
+    assert_eq!(
+        TreeHashFunctionImpl::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&key)
+    );
+
+    let leaf_index_bound = NonZeroFelt::try_from(Felt::TWO.pow(251_u8)).unwrap();
+    let hashed_key =
+        Blake2Felt252::encode_felt252_data_and_calc_blake_hash(&[key]).mod_floor(&leaf_index_bound);
+    assert_eq!(
+        Blake2sTreeHashFunction::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&hashed_key)
     );
 }
