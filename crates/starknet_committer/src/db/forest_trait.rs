@@ -41,6 +41,12 @@ pub enum ForestMetadataType {
     StateRoot(DbBlockNumber),
     /// BLAKE2s digest of the canonical accessed-keys set for the block.
     AccessedKeysDigest(DbBlockNumber),
+    /// [`ForestHashFunction::NAME`]. A storage without it holds Pedersen and Poseidon tries.
+    TreeHashFunction,
+}
+
+pub fn tree_hash_function_metadata<H: ForestHashFunction>() -> (ForestMetadataType, DbValue) {
+    (ForestMetadataType::TreeHashFunction, DbValue(H::NAME.as_bytes().to_vec()))
 }
 
 #[async_trait]
@@ -71,12 +77,12 @@ pub trait ForestMetadata {
     }
 }
 
-/// Trait for reading an original skeleton forest from some storage.
-/// The implementation may depend on the underlying storage layout.
 pub trait ForestHasher {
     type HashFunction: ForestHashFunction;
 }
 
+/// Trait for reading an original skeleton forest from some storage.
+/// The implementation may depend on the underlying storage layout.
 #[async_trait]
 pub trait ForestReader {
     /// Input required to start reading the storage trie.
