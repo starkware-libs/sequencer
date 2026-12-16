@@ -27,6 +27,7 @@ use crate::db::facts_db::types::{FactsDbInitialRead, FactsSubTree};
 use crate::db::forest_trait::{
     read_forest,
     serialize_forest,
+    ForestHasher,
     ForestReader,
     ForestWriter,
     StorageInitializer,
@@ -34,6 +35,7 @@ use crate::db::forest_trait::{
 use crate::forest::filled_forest::FilledForest;
 use crate::forest::forest_errors::ForestResult;
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
+use crate::hash_function::hash::TreeHashFunctionImpl;
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
@@ -113,6 +115,10 @@ impl FactsDb<MapStorage> {
     pub fn consume_storage(self) -> MapStorage {
         self.storage
     }
+}
+
+impl<S: Storage> ForestHasher for FactsDb<S> {
+    type HashFunction = TreeHashFunctionImpl;
 }
 
 #[async_trait]

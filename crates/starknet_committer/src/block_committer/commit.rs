@@ -23,13 +23,13 @@ use crate::block_committer::measurements_util::{
     MeasurementsTrait,
 };
 use crate::db::forest_trait::forest_trait_witnesses::ForestStorageWithWitnesses;
-use crate::db::forest_trait::{ForestReader, ForestWriter};
+use crate::db::forest_trait::{ForestHasher, ForestReader, ForestWriter};
 use crate::forest::deleted_nodes::{find_deleted_nodes, DeletedNodes};
 use crate::forest::filled_forest::FilledForest;
 use crate::forest::forest_errors::ForestError;
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
 use crate::forest::updated_skeleton_forest::UpdatedSkeletonForest;
-use crate::hash_function::hash::TreeHashFunctionImpl;
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::tree::SortedLeavesRequest;
 use crate::patricia_merkle_tree::types::{
@@ -40,7 +40,10 @@ use crate::patricia_merkle_tree::types::{
 
 pub type BlockCommitmentResult<T> = Result<T, BlockCommitmentError>;
 
-pub async fn commit_block<Reader: ForestReader + Send, M: MeasurementsTrait + Send>(
+pub async fn commit_block<
+    Reader: ForestReader + ForestHasher + Send,
+    M: MeasurementsTrait + Send,
+>(
     input: Input<Reader::InitialReadContext>,
     trie_reader: &mut Reader,
     measurements: &mut M,
@@ -60,7 +63,7 @@ pub async fn commit_block<Reader: ForestReader + Send, M: MeasurementsTrait + Se
     .await?;
 
     // Phase 2 - compute the new forest.
-    commit_block_compute_phase(
+    commit_block_compute_phase::<Reader::HashFunction, _>(
         read_output,
         &input.state_diff.address_to_class_hash,
         &input.state_diff.address_to_nonce,
@@ -140,7 +143,7 @@ where
     };
     let ((fetch_result, fetch_duration_seconds), compute_result) = tokio::join!(
         fetch_witnesses_first_pass,
-        commit_block_compute_phase(
+        commit_block_compute_phase::<Storage::HashFunction, _>(
             read_output,
             &input.state_diff.address_to_class_hash,
             &input.state_diff.address_to_nonce,
@@ -198,7 +201,7 @@ where
         &patricia_proofs,
     );
 
-    let global_root = post_roots.global_root();
+    let global_root = Storage::HashFunction::global_root(&post_roots);
     Ok(CommitBlockWithWitnessesOutput {
         filled_forest,
         deleted_nodes,
@@ -330,13 +333,13 @@ async fn read_original_forest<'a, Reader: ForestReader + Send, M: MeasurementsTr
 /// Compute phase of `commit_block`: derives the updated forest topology, the new hashes, and
 /// the nodes deleted by the state diff. Does not touch storage and may run in parallel with
 /// storage-bound work.
-pub async fn commit_block_compute_phase<M: MeasurementsTrait + Send>(
+pub async fn commit_block_compute_phase<TH: ForestHashFunction, M: MeasurementsTrait + Send>(
     read_output: CommitReadPhaseOutput<'_>,
     address_to_class_hash: &HashMap<ContractAddress, ClassHash>,
     address_to_nonce: &HashMap<ContractAddress, Nonce>,
     measurements: &mut M,
 ) -> BlockCommitmentResult<(FilledForest, DeletedNodes)> {
-    compute_updated_forest(
+    compute_updated_forest::<TH, _>(
         read_output.original_forest,
         read_output.original_contracts_trie_leaves,
         read_output.actual_storage_updates,
@@ -349,7 +352,7 @@ pub async fn commit_block_compute_phase<M: MeasurementsTrait + Send>(
 }
 
 /// Computes the updated forest topology, its new hashes, and the nodes deleted by the state diff.
-async fn compute_updated_forest<M: MeasurementsTrait + Send>(
+async fn compute_updated_forest<TH: ForestHashFunction, M: MeasurementsTrait + Send>(
     original_forest: OriginalSkeletonForest<'_>,
     original_contracts_trie_leaves: HashMap<NodeIndex, ContractState>,
     actual_storage_updates: HashMap<ContractAddress, LeafModifications<StarknetStorageValue>>,
@@ -381,7 +384,7 @@ async fn compute_updated_forest<M: MeasurementsTrait + Send>(
     );
 
     // Compute the new hashes.
-    let filled_forest = FilledForest::create::<TreeHashFunctionImpl>(
+    let filled_forest = FilledForest::create::<TH>(
         updated_forest,
         actual_storage_updates,
         actual_classes_updates,

@@ -48,7 +48,7 @@ impl FilledForest {
 
     /// Creates a filled forest. Assumes the storage updates and the updated skeletons of the
     /// storage tries include all modified contracts, including those with unmodified storage.
-    pub(crate) async fn create<TH: ForestHashFunction + 'static>(
+    pub(crate) async fn create<TH: ForestHashFunction>(
         updated_forest: UpdatedSkeletonForest,
         storage_updates: HashMap<ContractAddress, LeafModifications<StarknetStorageValue>>,
         classes_updates: LeafModifications<CompiledClassHash>,
