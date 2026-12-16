@@ -1,8 +1,12 @@
 use std::time::Duration;
 
+use apollo_config::converters::deserialize_vec;
+use apollo_config::secrets::Sensitive;
+use serde::de::value::{Error as ValueError, StrDeserializer};
 use url::Url;
 
 use crate::ethereum_base_layer_contract::{
+    CircularUrlIterator,
     EthereumBaseLayerConfig,
     EthereumBaseLayerContract,
     EthereumBaseLayerError,
@@ -109,4 +113,37 @@ async fn transport_errors_do_not_contain_the_node_url() {
     for text in [error.to_string(), format!("{error:?}")] {
         assert!(!text.contains(api_key), "The API key leaked into the error: {text}");
     }
+}
+
+#[test]
+fn url_iterator_logs_only_the_host() {
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let urls = ["https://eth-mainnet.g.alchemy.com/v2", "https://mainnet.infura.io/v3"]
+        .map(|base| Url::parse(&format!("{base}/{api_key}")).unwrap().into());
+    let mut iterator = CircularUrlIterator::new(urls.to_vec());
+
+    assert_eq!(format!("{:?}", iterator.get_current_url()), "eth-mainnet.g.alchemy.com");
+    assert_eq!(format!("{}", iterator.next().unwrap()), "mainnet.infura.io");
+    // The redactor only changes how the URL is printed.
+    assert!(iterator.get_current_url().expose_secret().as_str().contains(api_key));
+}
+
+#[test]
+fn urls_loaded_from_config_log_only_the_host() {
+    // The config holds the URLs as one whitespace-separated string, parsed by `deserialize_vec`.
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let raw_urls = format!(
+        "https://eth-mainnet.g.alchemy.com/v2/{api_key} https://mainnet.infura.io/v3/{api_key}"
+    );
+    let urls = deserialize_vec::<_, Sensitive<Url>>(StrDeserializer::<ValueError>::new(&raw_urls))
+        .unwrap();
+    let mut iterator = CircularUrlIterator::new(urls);
+
+    let first = format!("{:?}", iterator.get_current_url());
+    let second = format!("{:?}", iterator.next().unwrap());
+
+    assert_eq!(
+        (first.as_str(), second.as_str()),
+        ("eth-mainnet.g.alchemy.com", "mainnet.infura.io")
+    );
 }

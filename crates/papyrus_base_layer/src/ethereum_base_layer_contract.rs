@@ -22,6 +22,7 @@ use apollo_config::converters::{
 use apollo_config::dumping::{ser_param, SerializeConfig};
 use apollo_config::secrets::Sensitive;
 use apollo_config::{ParamPath, ParamPrivacyInput, SerializedParam};
+use apollo_infra_utils::url::to_safe_string;
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,9 @@ pub struct CircularUrlIterator {
 
 impl CircularUrlIterator {
     pub fn new(urls: Vec<Sensitive<Url>>) -> Self {
+        // Every URL the base layer uses comes from here. Log only the host (the key is in the
+        // path), so the logs still show which provider is used.
+        let urls = urls.into_iter().map(|url| url.with_redactor(to_safe_string)).collect();
         Self { urls, index: 0 }
     }
 
