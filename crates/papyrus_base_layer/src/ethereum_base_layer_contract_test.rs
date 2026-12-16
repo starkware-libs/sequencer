@@ -2,7 +2,11 @@ use std::time::Duration;
 
 use url::Url;
 
-use crate::ethereum_base_layer_contract::{EthereumBaseLayerConfig, EthereumBaseLayerContract};
+use crate::ethereum_base_layer_contract::{
+    EthereumBaseLayerConfig,
+    EthereumBaseLayerContract,
+    EthereumBaseLayerError,
+};
 use crate::BaseLayerContract;
 
 #[tokio::test]
@@ -81,4 +85,28 @@ async fn fusaka_blob_fee_sanity_check() {
         .expect("expected call to get block header to succeed")
         .expect("expected block header to be found");
     assert!(block_header.blob_fee * 1000 < base_fee_from_blobscan);
+}
+
+// `remove_url_from_transport_error` downcasts alloy's boxed error to `reqwest::Error`, which works
+// only while alloy and this crate use the same `reqwest` version. After a mismatch (e.g., an alloy
+// upgrade) the downcast fails silently and the URL, with the API key, leaks again. This test goes
+// through the real alloy provider, so it fails in that case.
+#[tokio::test]
+async fn transport_errors_do_not_contain_the_node_url() {
+    // Nothing listens on port 1, so the request fails with a connection error.
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let url = Url::parse(&format!("http://127.0.0.1:1/v2/{api_key}")).unwrap();
+    let config = EthereumBaseLayerConfig {
+        ordered_l1_endpoint_urls: vec![url.into()],
+        timeout_millis: Duration::from_secs(5),
+        ..Default::default()
+    };
+    let mut base_layer = EthereumBaseLayerContract::new(config);
+
+    let error = base_layer.latest_l1_block_number().await.unwrap_err();
+
+    assert!(matches!(error, EthereumBaseLayerError::RpcError(_)), "Unexpected error: {error:?}");
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains(api_key), "The API key leaked into the error: {text}");
+    }
 }
