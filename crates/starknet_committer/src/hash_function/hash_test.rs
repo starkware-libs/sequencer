@@ -9,17 +9,19 @@ use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     NodeData,
     PathToBottom,
 };
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::TreeHashFunction;
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
     IndexLayoutStarknetStorageValue,
 };
 use crate::hash_function::hash::{
+    low_251_bits,
     Blake2sTreeHashFunction,
     ForestHashFunction,
     TreeHashFunctionImpl,
@@ -267,5 +269,35 @@ fn test_global_root_per_hash_function() {
     assert_eq!(
         Blake2sTreeHashFunction::global_root(&StateRoots::EMPTY),
         GlobalRoot::ROOT_OF_EMPTY_STATE
+    );
+}
+
+#[test]
+fn test_low_251_bits() {
+    let leaf_index_bound = Felt::TWO.pow(251_u8);
+    assert_eq!(low_251_bits(leaf_index_bound - Felt::ONE), leaf_index_bound - Felt::ONE);
+    assert_eq!(low_251_bits(leaf_index_bound + Felt::THREE), Felt::THREE);
+    assert_eq!(low_251_bits(Felt::MAX), Felt::MAX - leaf_index_bound);
+}
+
+#[rstest]
+// The expected Blake2s leaf indices come from an independent implementation.
+#[case::key_below_2_pow_63(
+    Felt::from(7_u8),
+    "0x4b2400956127ec82b8b4f6aca24db39d6e63aa569c8a4dddcaac8d88c14e848"
+)]
+#[case::key_above_2_pow_63(
+    Felt::TWO.pow(200_u8) + Felt::from(7_u8),
+    "0x705e203d611f7d0ce542b207460d9ef60bf5e8d25f410d7bcb08b14fc705e94"
+)]
+fn test_storage_leaf_index_per_hash_function(#[case] key: Felt, #[case] blake2s_leaf_index: &str) {
+    let storage_key = StarknetStorageKey::try_from(key).unwrap();
+    assert_eq!(
+        TreeHashFunctionImpl::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&key)
+    );
+    assert_eq!(
+        Blake2sTreeHashFunction::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(blake2s_leaf_index))
     );
 }

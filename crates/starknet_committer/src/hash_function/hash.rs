@@ -3,6 +3,7 @@ use std::convert::AsRef;
 use starknet_api::core::{GlobalRoot, GLOBAL_STATE_VERSION};
 use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::NodeData;
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::{
     HashFunction,
     TreeHashFunction,
@@ -10,7 +11,7 @@ use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_functio
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen, Poseidon, StarkHash};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
@@ -197,6 +198,13 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFuncti
     }
 }
 
+/// A leaf of a trie of height 251 is identified by 251 bits.
+pub(crate) fn low_251_bits(felt: Felt) -> Felt {
+    let mut bytes = felt.to_bytes_be();
+    bytes[0] &= 0b111;
+    Felt::from_bytes_be(&bytes)
+}
+
 /// The hash functions of the whole state: of the three kinds of tries, and of the global root.
 pub trait ForestHashFunction:
     TreeHashFunction<ContractState>
@@ -206,11 +214,17 @@ pub trait ForestHashFunction:
     + 'static
 {
     fn global_root(state_roots: &StateRoots) -> GlobalRoot;
+
+    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex;
 }
 
 impl ForestHashFunction for TreeHashFunctionImpl {
     fn global_root(state_roots: &StateRoots) -> GlobalRoot {
         state_roots.global_root()
+    }
+
+    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
+        NodeIndex::from_leaf_felt(&key.0)
     }
 }
 
@@ -224,5 +238,9 @@ impl ForestHashFunction for Blake2sTreeHashFunction {
             state_roots.contracts_trie_root_hash.0,
             state_roots.classes_trie_root_hash.0,
         ]))
+    }
+
+    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
+        NodeIndex::from_leaf_felt(&low_251_bits(Blake2Felt252::hash_single(&key.0)))
     }
 }
