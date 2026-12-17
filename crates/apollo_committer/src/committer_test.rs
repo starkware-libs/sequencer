@@ -266,7 +266,7 @@ async fn committer_offset() {
     assert_eq!(offset, Some(BlockNumber(2)));
 }
 
-/// The expected global root was computed elsewhere.
+/// The expected global root comes from an independent implementation.
 #[tokio::test]
 async fn commit_block_returns_the_blake2s_global_root() {
     let mut committer = new_test_committer_of_hash_function::<Blake2sTreeHashFunction>().await;
