@@ -9,7 +9,6 @@ use blockifier::blockifier::transaction_executor::{
     TransactionExecutor,
 };
 use blockifier::blockifier_versioned_constants::VersionedConstants;
-use blockifier::bouncer::BouncerConfig;
 use blockifier::context::{BlockContext, ChainInfo};
 use blockifier::execution::contract_class::RunnableCompiledClass;
 use blockifier::state::cached_state::{CommitmentStateDiff, StateMaps};
@@ -79,6 +78,7 @@ use crate::utils::{
     compare_state_diffs,
     disjoint_hashmap_union,
     get_chain_info,
+    get_reexecution_bouncer_config,
     get_rpc_state_reader_config,
 };
 
@@ -332,7 +332,7 @@ impl RpcStateReader {
             block_info,
             self.chain_info.clone(),
             versioned_constants,
-            BouncerConfig::max(),
+            get_reexecution_bouncer_config(),
         ))
     }
 

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::env;
 use std::sync::{Arc, LazyLock};
 
+use blockifier::bouncer::{BouncerConfig, BouncerWeights};
 use blockifier::context::{ChainInfo, FeeTokenAddresses};
 use blockifier::execution::contract_class::{CompiledClassV0, CompiledClassV1};
 use blockifier::state::cached_state::CommitmentStateDiff;
@@ -18,6 +19,7 @@ use starknet_api::block_hash::block_hash_calculator::{
 };
 use starknet_api::contract_class::ContractClass;
 use starknet_api::core::{ChainId, ClassHash, CompiledClassHash, ContractAddress, Nonce};
+use starknet_api::execution_resources::GasAmount;
 use starknet_api::fee_token_defaults::{ETH_FEE_CONTRACT_ADDRESS, STRK_FEE_CONTRACT_ADDRESS};
 use starknet_api::state::{SierraContractClass, StorageKey};
 use starknet_types_core::felt::Felt;
@@ -87,6 +89,30 @@ pub fn get_chain_info(
         chain_id: chain_id.clone(),
         fee_token_addresses: get_fee_token_addresses(chain_id, strk_fee_token_address_override),
         is_l3: false,
+    }
+}
+
+/// How many times the default block proving gas a reexecuted block may use.
+const REEXECUTION_PROVING_GAS_FACTOR: u64 = 100;
+
+/// Returns the bouncer config for reexecuting a block.
+///
+/// Reexecution replays blocks that were already closed, so the bouncer must never close them
+/// early. [`BouncerConfig::max`] keeps `proving_gas` at its default to keep the induced builtin
+/// gas costs in range, and a historical block may exceed it under the current storage trie
+/// pricing. The induced builtin costs scale with `proving_gas`, so the extra room goes to the
+/// step-based resources, such as the storage trie updates.
+pub fn get_reexecution_bouncer_config() -> BouncerConfig {
+    let max_config = BouncerConfig::max();
+    let default_proving_gas = max_config.block_max_capacity.proving_gas;
+    BouncerConfig {
+        block_max_capacity: BouncerWeights {
+            proving_gas: GasAmount(
+                default_proving_gas.0.saturating_mul(REEXECUTION_PROVING_GAS_FACTOR),
+            ),
+            ..max_config.block_max_capacity
+        },
+        ..max_config
     }
 }
 
