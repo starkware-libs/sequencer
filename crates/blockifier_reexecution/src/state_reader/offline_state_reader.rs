@@ -4,6 +4,7 @@ use blockifier::abi::constants;
 use blockifier::blockifier::config::TransactionExecutorConfig;
 use blockifier::blockifier::transaction_executor::TransactionExecutor;
 use blockifier::blockifier_versioned_constants::VersionedConstants;
+use blockifier::bouncer::BouncerConfig;
 use blockifier::context::BlockContext;
 use blockifier::execution::contract_class::RunnableCompiledClass;
 use blockifier::state::cached_state::{CommitmentStateDiff, StateMaps};
@@ -31,7 +32,7 @@ use crate::errors::ReexecutionResult;
 use crate::state_reader::reexecution_state_reader::{BlockReexecutor, ReexecutionStateReader};
 use crate::state_reader::rpc_objects::BlockHeader;
 use crate::state_reader::rpc_state_reader::StarknetContractClassMapping;
-use crate::utils::{get_chain_info, get_reexecution_bouncer_config};
+use crate::utils::get_chain_info;
 
 pub struct OfflineReexecutionData {
     base_block_state_reader: OfflineStateReader,
@@ -120,7 +121,7 @@ impl From<SerializableOfflineReexecutionData> for OfflineReexecutionData {
                 reexecuted_block_info,
                 get_chain_info(&chain_id, None),
                 versioned_constants,
-                get_reexecution_bouncer_config(),
+                BouncerConfig::max(),
             ),
             reexecuted_block_transactions,
             reexecuted_block_state_diff,
