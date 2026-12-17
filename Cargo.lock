@@ -9983,6 +9983,7 @@ dependencies = [
  "metrics-exporter-prometheus",
  "mockall",
  "pretty_assertions",
+ "reqwest 0.12.24",
  "rstest",
  "serde",
  "starknet-types-core",
