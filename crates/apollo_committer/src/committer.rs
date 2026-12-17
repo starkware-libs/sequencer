@@ -186,7 +186,7 @@ where
         Self { forest_storage, config, offset, commitment_infos_range_lower_bound: BlockNumber(0) }
     }
 
-    /// Panics on a storage of other hash functions. A new storage records the committer's.
+    /// Records the hash function in a storage with no record and no tries. Panics on a mismatch.
     pub async fn verify_or_record_tree_hash_function(forest_storage: &mut ForestDB) {
         let tree_hash_function = ForestDB::HashFunction::NAME;
         let stored_tree_hash_function = forest_storage
@@ -211,6 +211,7 @@ where
                     .expect("Failed to write the tree hash function to the committer storage");
                 return;
             }
+            // Written before the hash functions were recorded.
             None => TreeHashFunctionImpl::NAME.to_string(),
         };
         assert_eq!(
