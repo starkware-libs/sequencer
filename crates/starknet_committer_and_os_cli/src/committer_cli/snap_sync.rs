@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use apollo_committer::committer::{Committer, StorageConstructor};
-use apollo_committer_config::config::{ApolloCommitterConfig, ApolloStorage};
+use apollo_committer_config::config::{ApolloCommitterConfig, ApolloStorage, TreeHashFunctionType};
 use apollo_storage::db::DbConfig;
 use apollo_storage::state::StateStorageReader;
 use apollo_storage::{
@@ -45,7 +45,11 @@ use starknet_committer::db::forest_trait::{
 use starknet_committer::db::index_db::db::IndexLayoutHasher;
 use starknet_committer::db::index_db::{IndexDb, IndexDbReadContext};
 use starknet_committer::db::serde_db_utils::{serialize_felt_no_packing, DbBlockNumber};
-use starknet_committer::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::types::CompiledClassHash as CommitterCompiledClassHash;
 use starknet_patricia_storage::storage_trait::{DbValue, Storage};
 use starknet_types_core::felt::{Felt, NonZeroFelt};
@@ -436,6 +440,17 @@ pub struct SnapSyncArgs {
     /// Chain ID of the Starknet network (e.g. SN_MAIN, SN_SEPOLIA).
     #[clap(long, default_value_t = DbConfig::default().chain_id)]
     pub chain_id: ChainId,
+    /// Hash functions of the tries to build: pedersen_poseidon or blake2s.
+    #[clap(
+        long,
+        default_value = TreeHashFunctionImpl::NAME,
+        value_parser = parse_tree_hash_function
+    )]
+    pub tree_hash_function: TreeHashFunctionType,
+}
+
+fn parse_tree_hash_function(name: &str) -> Result<TreeHashFunctionType, serde_json::Error> {
+    serde_json::from_value(serde_json::Value::String(name.to_string()))
 }
 
 /// Runs snap sync: scans the batcher's MDBX storage at `block_target`, commits Patricia tree
@@ -443,11 +458,25 @@ pub struct SnapSyncArgs {
 ///
 /// Trees are processed in order: storage trees (one per contract), contracts tree, classes tree.
 pub async fn run_snap_sync(args: SnapSyncArgs) {
-    run_snap_sync_of_hash_function::<TreeHashFunctionImpl>(args).await
+    match args.tree_hash_function {
+        TreeHashFunctionType::PedersenPoseidon => {
+            run_snap_sync_of_hash_function::<TreeHashFunctionImpl>(args).await
+        }
+        TreeHashFunctionType::Blake2s => {
+            run_snap_sync_of_hash_function::<Blake2sTreeHashFunction>(args).await
+        }
+    }
 }
 
 async fn run_snap_sync_of_hash_function<H: ForestHashFunction + IndexLayoutHasher>(
-    SnapSyncArgs { block_target, size_limit, batcher_path_prefix, committer_db_path, chain_id }: SnapSyncArgs,
+    SnapSyncArgs {
+        block_target,
+        size_limit,
+        batcher_path_prefix,
+        committer_db_path,
+        chain_id,
+        tree_hash_function: _,
+    }: SnapSyncArgs,
 ) {
     let storage_config = StorageConfig {
         db_config: DbConfig { path_prefix: batcher_path_prefix, chain_id, ..Default::default() },
