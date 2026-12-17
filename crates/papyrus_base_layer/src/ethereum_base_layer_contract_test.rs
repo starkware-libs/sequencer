@@ -3,6 +3,7 @@ use std::time::Duration;
 use url::Url;
 
 use crate::ethereum_base_layer_contract::{
+    CircularUrlIterator,
     EthereumBaseLayerConfig,
     EthereumBaseLayerContract,
     EthereumBaseLayerError,
@@ -109,4 +110,40 @@ async fn transport_errors_do_not_contain_the_node_url() {
     for text in [error.to_string(), format!("{error:?}")] {
         assert!(!text.contains(api_key), "The API key leaked into the error: {text}");
     }
+}
+
+#[test]
+fn url_iterator_logs_only_the_host() {
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let urls = ["https://eth-mainnet.g.alchemy.com/v2", "https://mainnet.infura.io/v3"]
+        .map(|base| Url::parse(&format!("{base}/{api_key}")).unwrap().into());
+    let mut iterator = CircularUrlIterator::new(urls.to_vec());
+
+    assert_eq!(
+        format!("{:?}", iterator.get_current_url()),
+        "eth-mainnet.g.alchemy.com (endpoint 0)"
+    );
+    assert_eq!(format!("{}", iterator.next().unwrap()), "mainnet.infura.io (endpoint 1)");
+    // The redactor only changes how the URL is printed.
+    assert!(iterator.get_current_url().expose_secret().as_str().contains(api_key));
+}
+
+#[tokio::test]
+async fn contract_url_distinguishes_endpoints_of_the_same_provider() {
+    // Two keys of one provider, as a primary and a backup endpoint.
+    let urls = [
+        "https://eth-mainnet.g.alchemy.com/v2/PRIMARY-KEY",
+        "https://eth-mainnet.g.alchemy.com/v2/BACKUP-KEY",
+    ]
+    .map(|url| Url::parse(url).unwrap().into());
+    let config =
+        EthereumBaseLayerConfig { ordered_l1_endpoint_urls: urls.to_vec(), ..Default::default() };
+    let mut base_layer = EthereumBaseLayerContract::new(config);
+
+    let primary = format!("{:?}", base_layer.get_url().await.unwrap());
+    base_layer.cycle_provider_url().await.unwrap();
+    let backup = format!("{:?}", base_layer.get_url().await.unwrap());
+
+    assert_eq!(primary, "eth-mainnet.g.alchemy.com (endpoint 0)");
+    assert_eq!(backup, "eth-mainnet.g.alchemy.com (endpoint 1)");
 }
