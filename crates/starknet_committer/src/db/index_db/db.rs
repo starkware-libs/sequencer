@@ -43,6 +43,7 @@ use crate::db::forest_trait::{
     read_forest,
     serialize_forest,
     EmptyInitialReadContext,
+    ForestHasher,
     ForestMetadata,
     ForestMetadataType,
     ForestReader,
@@ -68,7 +69,7 @@ use crate::forest::deleted_nodes::DeletedNodes;
 use crate::forest::filled_forest::FilledForest;
 use crate::forest::forest_errors::{ForestError, ForestResult};
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
-use crate::hash_function::hash::TreeHashFunctionImpl;
+use crate::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::tree::{fetch_all_patricia_paths, SortedLeafIndices};
 use crate::patricia_merkle_tree::types::{
@@ -249,6 +250,10 @@ where
     type CompiledClassHashDbLeaf = IndexLayoutCompiledClassHash;
     type StarknetStorageValueDbLeaf = IndexLayoutStarknetStorageValue;
     type NodeLayout = IndexNodeLayout<H>;
+}
+
+impl<S: Storage, H: ForestHashFunction> ForestHasher for IndexDb<S, H> {
+    type HashFunction = H;
 }
 
 // TODO(Ariel): define an IndexDbInitialRead empty type, and check whether each tree is empty inside
