@@ -218,9 +218,7 @@ pub trait ForestHashFunction:
 
     fn global_root(state_roots: &StateRoots) -> GlobalRoot;
 
-    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
-        NodeIndex::from(key)
-    }
+    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex;
 }
 
 impl ForestHashFunction for TreeHashFunctionImpl {
@@ -228,6 +226,10 @@ impl ForestHashFunction for TreeHashFunctionImpl {
 
     fn global_root(state_roots: &StateRoots) -> GlobalRoot {
         state_roots.global_root()
+    }
+
+    fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
+        NodeIndex::from_leaf_felt(&key.0)
     }
 }
 
