@@ -59,7 +59,6 @@ use crate::db::index_db::leaves::{
 use crate::db::index_db::types::{
     get_node_index_db_key,
     EmptyNodeData,
-    IndexFilledNode,
     IndexFilledNodeWithHasher,
     IndexLayoutSubTree,
     IndexNodeContext,
@@ -144,7 +143,7 @@ pub struct IndexDb<S: Storage, H = TreeHashFunctionImpl> {
     phantom: PhantomData<H>,
 }
 
-impl<S: Storage> IndexDb<S> {
+impl<S: Storage, H> IndexDb<S, H> {
     pub fn get_stats(&self) -> PatriciaStorageResult<S::Stats> {
         self.storage.get_stats()
     }
@@ -185,6 +184,9 @@ pub trait IndexLayoutHasher:
     TreeHashFunction<IndexLayoutStarknetStorageValue>
     + TreeHashFunction<IndexLayoutContractState>
     + TreeHashFunction<IndexLayoutCompiledClassHash>
+    + Send
+    + Sync
+    + 'static
 {
 }
 
@@ -192,6 +194,9 @@ impl<H> IndexLayoutHasher for H where
     H: TreeHashFunction<IndexLayoutStarknetStorageValue>
         + TreeHashFunction<IndexLayoutContractState>
         + TreeHashFunction<IndexLayoutCompiledClassHash>
+        + Send
+        + Sync
+        + 'static
 {
 }
 
@@ -259,10 +264,7 @@ impl<S: Storage, H: ForestHashFunction> ForestHasher for IndexDb<S, H> {
 // TODO(Ariel): define an IndexDbInitialRead empty type, and check whether each tree is empty inside
 // create_xxx_trie.
 #[async_trait]
-impl<S: Storage, H: Send + 'static> ForestReader for IndexDb<S, H>
-where
-    H: IndexLayoutHasher,
-{
+impl<S: Storage, H: IndexLayoutHasher> ForestReader for IndexDb<S, H> {
     type InitialReadContext = IndexDbReadContext;
 
     /// Creates an original skeleton forest that includes the storage tries of the modified
@@ -300,17 +302,18 @@ where
 
         let roots =
             self.storage.mget_mut(&[&contracts_trie_root_key, &classes_trie_root_key]).await?;
-        let contracts_trie_root_hash = extract_root_hash::<IndexLayoutContractState>(&roots[0])?;
-        let classes_trie_root_hash = extract_root_hash::<IndexLayoutCompiledClassHash>(&roots[1])?;
+        let contracts_trie_root_hash = extract_root_hash::<IndexLayoutContractState, H>(&roots[0])?;
+        let classes_trie_root_hash =
+            extract_root_hash::<IndexLayoutCompiledClassHash, H>(&roots[1])?;
 
         Ok(StateRoots { contracts_trie_root_hash, classes_trie_root_hash })
     }
 }
 
 #[async_trait]
-impl<S: Storage> ForestWriter for IndexDb<S> {
+impl<S: Storage, H: IndexLayoutHasher> ForestWriter for IndexDb<S, H> {
     fn serialize_forest(filled_forest: &FilledForest) -> SerializationResult<DbHashMap> {
-        serialize_forest::<IndexNodeLayout>(filled_forest)
+        serialize_forest::<IndexNodeLayout<H>>(filled_forest)
     }
 
     async fn write_updates(&mut self, updates: DbOperationMap) -> usize {
@@ -324,7 +327,7 @@ impl<S: Storage> ForestWriter for IndexDb<S> {
 }
 
 #[async_trait]
-impl<S: Storage> ForestMetadata for IndexDb<S> {
+impl<S: Storage, H: IndexLayoutHasher> ForestMetadata for IndexDb<S, H> {
     fn metadata_key(metadata_type: ForestMetadataType) -> DbKey {
         // Padding to 64byte keys to keep the 32byte prefix aligned between metadata and
         // patricia nodes.
@@ -349,7 +352,7 @@ impl<S: Storage> ForestMetadata for IndexDb<S> {
     }
 }
 
-impl<S: Storage> ForestWriterWithMetadata for IndexDb<S> {
+impl<S: Storage, H: IndexLayoutHasher> ForestWriterWithMetadata for IndexDb<S, H> {
     fn serialize_deleted_nodes(
         DeletedNodes { classes_trie, contracts_trie, storage_tries }: DeletedNodes,
     ) -> Vec<DbKey> {
@@ -391,8 +394,8 @@ fn singleton_metadata_key(prefix: &[u8; 32]) -> Vec<u8> {
 }
 
 #[async_trait]
-impl<S: Storage + ImmutableReadOnlyStorage + Sync + Send + 'static> ForestReaderWithWitnesses
-    for IndexDb<S>
+impl<S: Storage + ImmutableReadOnlyStorage + Sync + Send + 'static, H: IndexLayoutHasher>
+    ForestReaderWithWitnesses for IndexDb<S, H>
 {
     async fn read_compressed_commitment_infos(
         &mut self,
@@ -423,7 +426,7 @@ impl<S: Storage + ImmutableReadOnlyStorage + Sync + Send + 'static> ForestReader
     ) -> TraversalResult<StarknetForestProofs> {
         match staged_serialized_forest {
             None => {
-                fetch_all_patricia_paths::<IndexNodeLayout>(
+                fetch_all_patricia_paths::<IndexNodeLayout<H>>(
                     &mut self.storage,
                     classes_trie_root_hash,
                     contracts_trie_root_hash,
@@ -437,7 +440,7 @@ impl<S: Storage + ImmutableReadOnlyStorage + Sync + Send + 'static> ForestReader
                 let mut overlay = MapStorage::default();
                 overlay.mset(modifications).await?;
                 let mut layered = TwoLayerStorage::new(overlay, &self.storage);
-                fetch_all_patricia_paths::<IndexNodeLayout>(
+                fetch_all_patricia_paths::<IndexNodeLayout<H>>(
                     &mut layered,
                     classes_trie_root_hash,
                     contracts_trie_root_hash,
@@ -451,7 +454,7 @@ impl<S: Storage + ImmutableReadOnlyStorage + Sync + Send + 'static> ForestReader
     }
 }
 
-impl<S: Storage> IndexDb<S> {
+impl<S: Storage, H: IndexLayoutHasher> IndexDb<S, H> {
     /// Appends the DB operations of a single commitment-infos update to `operations`.
     fn append_commitment_infos_update(
         operations: &mut DbOperationMap,
@@ -497,7 +500,9 @@ impl<S: Storage> IndexDb<S> {
 }
 
 #[async_trait]
-impl<S: Storage + Send> ForestWriterWithMetadataAndWitnesses for IndexDb<S> {
+impl<S: Storage + Send, H: IndexLayoutHasher> ForestWriterWithMetadataAndWitnesses
+    for IndexDb<S, H>
+{
     async fn write_with_metadata_and_commitment_infos(
         &mut self,
         filled_forest: &FilledForest,
@@ -530,13 +535,14 @@ impl<S: Storage + Send> ForestWriterWithMetadataAndWitnesses for IndexDb<S> {
     }
 }
 
-fn extract_root_hash<L: Leaf>(root: &Option<DbValue>) -> Result<HashOutput, DeserializationError>
-where
-    TreeHashFunctionImpl: TreeHashFunction<L>,
-{
+fn extract_root_hash<L: Leaf, H: TreeHashFunction<L>>(
+    root: &Option<DbValue>,
+) -> Result<HashOutput, DeserializationError> {
     if let Some(root) = root {
-        let root_node =
-            IndexFilledNode::<L>::deserialize(root, &IndexNodeContext { is_leaf: false })?;
+        let root_node = IndexFilledNodeWithHasher::<L, H>::deserialize(
+            root,
+            &IndexNodeContext { is_leaf: false },
+        )?;
         Ok(root_node.0.hash)
     } else {
         Ok(HashOutput::ROOT_OF_EMPTY_TREE)
@@ -544,7 +550,7 @@ where
 }
 
 #[cfg(any(test, feature = "testing"))]
-impl IndexDb<MapStorage> {
+impl<H> IndexDb<MapStorage, H> {
     /// Removes Patricia trie node keys while keeping commitment metadata and stored witness
     /// payloads. Tests can call this before replaying `read_paths_and_commit_block` to ensure
     /// the historical path reads persisted witnesses rather than re-fetching from tries.

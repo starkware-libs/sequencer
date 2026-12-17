@@ -143,12 +143,49 @@ async fn test_commit_block_uses_the_hash_function_of_the_storage() {
     assert_eq!(filled_forest.get_compiled_class_root_hash(), HashOutput(expected_root));
 }
 
+/// A commit on top of a stored forest gives the roots of one commit of both state diffs.
+#[tokio::test]
+async fn test_blake2s_commit_on_top_of_a_stored_forest() {
+    let [first_state_diff, second_state_diff] = [get_first_state_diff(), get_second_state_diff()];
+    let mut both_state_diffs = first_state_diff.clone();
+    both_state_diffs.extend(second_state_diff.clone());
+
+    let roots_of_two_commits =
+        commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+            IndexDb::new,
+            IndexDbReadContext::create_empty(),
+            [first_state_diff, second_state_diff],
+        )
+        .await;
+    let roots_of_one_commit =
+        commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+            IndexDb::new,
+            IndexDbReadContext::create_empty(),
+            [both_state_diffs, StateDiff::default()],
+        )
+        .await;
+    assert_eq!(roots_of_two_commits, roots_of_one_commit);
+}
+
 async fn test_commit_two_consecutive_blocks<Db: ForestReader + ForestWriter + ForestHasher>(
     db_generator: impl FnOnce(MapStorage) -> Db,
     initial_read_context: Db::InitialReadContext,
-    [first_state_diff, second_state_diff]: [StateDiff; 2],
+    state_diffs: [StateDiff; 2],
     expected_roots: &Expect,
 ) where
+    Db::InitialReadContext: From<StateRoots>,
+{
+    let roots =
+        commit_two_consecutive_blocks(db_generator, initial_read_context, state_diffs).await;
+    expected_roots.assert_debug_eq(&roots);
+}
+
+async fn commit_two_consecutive_blocks<Db: ForestReader + ForestWriter + ForestHasher>(
+    db_generator: impl FnOnce(MapStorage) -> Db,
+    initial_read_context: Db::InitialReadContext,
+    [first_state_diff, second_state_diff]: [StateDiff; 2],
+) -> StateRoots
+where
     Db::InitialReadContext: From<StateRoots>,
 {
     let storage = MapStorage::default();
@@ -173,7 +210,7 @@ async fn test_commit_two_consecutive_blocks<Db: ForestReader + ForestWriter + Fo
         commit_block(input, &mut db, &mut NoMeasurements).await.unwrap();
     db.write(&filled_forest).await.unwrap();
 
-    expected_roots.assert_debug_eq(&filled_forest.state_roots());
+    filled_forest.state_roots()
 }
 
 fn get_first_state_diff() -> StateDiff {
