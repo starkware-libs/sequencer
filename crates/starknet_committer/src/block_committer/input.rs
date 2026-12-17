@@ -45,12 +45,6 @@ pub fn contract_address_into_node_index(address: &ContractAddress) -> NodeIndex 
 // available.
 pub struct StarknetStorageKey(pub StorageKey);
 
-impl From<&StarknetStorageKey> for NodeIndex {
-    fn from(key: &StarknetStorageKey) -> NodeIndex {
-        NodeIndex::from_leaf_felt(&key.0)
-    }
-}
-
 impl From<PatriciaKey> for StarknetStorageKey {
     fn from(key: PatriciaKey) -> Self {
         Self(StorageKey(key))

@@ -292,7 +292,7 @@ fn verify_witness_patricia_paths(
                 storage_leaves.get(contract_address).unwrap_or_else(|| {
                     panic!("missing storage leaves for contract {contract_address:?}")
                 }),
-                |key| NodeIndex::from(key),
+                |key| NodeIndex::from_leaf_felt(&key.0),
             ),
         )
         .unwrap_or_else(|error| {
