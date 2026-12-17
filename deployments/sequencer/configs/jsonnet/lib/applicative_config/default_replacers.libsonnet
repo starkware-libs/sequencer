@@ -18,6 +18,7 @@ local defaults = import '../defaults.libsonnet';
 
   committer_cache_size: 10000000,
   committer_inner_storage_cache_size: 8589934592,
+  committer_tree_hash_function: 'pedersen_poseidon',
 
   proposal_timeout_base: 9.1,
   proposal_timeout_max: 9.1,

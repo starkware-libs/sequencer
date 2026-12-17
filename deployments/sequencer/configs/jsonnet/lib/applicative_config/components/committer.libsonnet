@@ -32,6 +32,6 @@ function(chain_params)
       retention_blocks: 1000,
       range_deletion_interval_blocks: 100,
     },
-    tree_hash_function: 'pedersen_poseidon',
+    tree_hash_function: chain_params.committer_tree_hash_function,
     verify_state_diff_hash: true,
   }

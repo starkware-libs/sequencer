@@ -206,6 +206,25 @@ async fn test_blake2s_storage_trie_root() {
     );
 }
 
+/// A storage value of zero removes the leaf from the place of the hash of its key.
+#[tokio::test]
+async fn test_blake2s_storage_leaf_deletion() {
+    let storage_update = |value: u8| StateDiff {
+        storage_updates: HashMap::from([(
+            *FIRST_CONTRACT_ADDRESS,
+            HashMap::from([(StarknetStorageKey::from(7_u128), StarknetStorageValue(value.into()))]),
+        )]),
+        ..Default::default()
+    };
+    let roots = commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+        IndexDb::new,
+        IndexDbReadContext::create_empty(),
+        [storage_update(9), storage_update(0)],
+    )
+    .await;
+    assert_eq!(roots, StateRoots::EMPTY);
+}
+
 /// A commit on top of a stored forest gives the roots of one commit of both state diffs.
 #[tokio::test]
 async fn test_blake2s_commit_on_top_of_a_stored_forest() {

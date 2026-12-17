@@ -37,7 +37,6 @@ use starknet_committer::block_committer::measurements_util::{
 };
 use starknet_committer::db::forest_trait::{
     EmptyInitialReadContext,
-    ForestMetadata,
     ForestMetadataType,
     ForestWriterWithMetadata,
     StorageInitializer,
@@ -490,13 +489,7 @@ async fn run_snap_sync_of_hash_function<H: ForestHashFunction + IndexLayoutHashe
         committer_config.db_path,
         committer_config.storage_config,
     ));
-    let offset = committer_db
-        .read_metadata(ForestMetadataType::CommitmentOffset)
-        .await
-        .expect("Failed to read the commitment offset from the committer storage");
-    assert!(offset.is_none(), "Snap sync needs a committer storage with no committed blocks.");
-    Committer::<ApolloStorage, _>::verify_tree_hash_function(&mut committer_db, BlockNumber(0))
-        .await;
+    Committer::<ApolloStorage, _>::verify_or_record_tree_hash_function(&mut committer_db).await;
     let commit_state = Arc::new(Mutex::new(CommitState {
         committer_db,
         state_roots: StateRoots::EMPTY,
