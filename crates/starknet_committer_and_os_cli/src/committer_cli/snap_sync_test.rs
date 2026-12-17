@@ -29,7 +29,11 @@ use starknet_committer::block_committer::input::{
 use starknet_committer::block_committer::measurements_util::NoMeasurements;
 use starknet_committer::db::forest_trait::{EmptyInitialReadContext, StorageInitializer};
 use starknet_committer::db::index_db::{IndexDb, IndexDbReadContext};
-use starknet_committer::hash_function::hash::Blake2sTreeHashFunction;
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::types::CompiledClassHash as CommitterCompiledClassHash;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
@@ -470,10 +474,13 @@ async fn test_process_request_blake2s_storage_trie() {
 
 #[test]
 fn test_parse_tree_hash_function() {
-    assert_eq!(parse_tree_hash_function("blake2s").unwrap(), TreeHashFunctionType::Blake2s);
     assert_eq!(
-        parse_tree_hash_function("pedersen_poseidon").unwrap(),
-        TreeHashFunctionType::PedersenPoseidon
+        parse_tree_hash_function(Blake2sTreeHashFunction::NAME).unwrap(),
+        TreeHashFunctionType::Blake2s
+    );
+    assert_eq!(
+        parse_tree_hash_function(TreeHashFunctionImpl::NAME).unwrap(),
+        TreeHashFunctionType::default()
     );
     assert!(parse_tree_hash_function("keccak").is_err());
 }

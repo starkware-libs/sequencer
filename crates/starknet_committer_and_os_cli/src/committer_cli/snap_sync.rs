@@ -440,7 +440,11 @@ pub struct SnapSyncArgs {
     #[clap(long, default_value_t = DbConfig::default().chain_id)]
     pub chain_id: ChainId,
     /// Hash functions of the tries to build: pedersen_poseidon or blake2s.
-    #[clap(long, default_value = "pedersen_poseidon", value_parser = parse_tree_hash_function)]
+    #[clap(
+        long,
+        default_value = TreeHashFunctionImpl::NAME,
+        value_parser = parse_tree_hash_function
+    )]
     pub tree_hash_function: TreeHashFunctionType,
 }
 
