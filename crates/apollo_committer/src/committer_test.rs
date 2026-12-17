@@ -56,22 +56,20 @@ async fn new_test_committer() -> ApolloTestCommitter {
 
 async fn open_storage_with_hash_function<H: TestHashFunction>(
     storage: ApolloTestStorage,
-    offset: u64,
 ) -> ApolloTestStorage {
     let mut forest_storage = IndexDb::<ApolloTestStorage, H>::new(storage);
-    ApolloTestCommitter::<H>::verify_tree_hash_function(&mut forest_storage, BlockNumber(offset))
-        .await;
+    ApolloTestCommitter::<H>::verify_or_record_tree_hash_function(&mut forest_storage).await;
     forest_storage.consume_storage()
 }
 
 #[tokio::test]
 #[should_panic(
-    expected = "holds blake2s tries, but the committer is configured with pedersen_poseidon"
+    expected = "storage is blake2s, but the committer is configured with pedersen_poseidon"
 )]
 async fn blake2s_storage_rejects_a_pedersen_poseidon_committer() {
     let storage =
-        open_storage_with_hash_function::<Blake2sTreeHashFunction>(MapStorage::default(), 0).await;
-    open_storage_with_hash_function::<TreeHashFunctionImpl>(storage, 0).await;
+        open_storage_with_hash_function::<Blake2sTreeHashFunction>(MapStorage::default()).await;
+    open_storage_with_hash_function::<TreeHashFunctionImpl>(storage).await;
 }
 
 /// Enables pruning with the default config, for tests that tune it.
