@@ -71,12 +71,12 @@ pub trait ForestMetadata {
     }
 }
 
-/// Trait for reading an original skeleton forest from some storage.
-/// The implementation may depend on the underlying storage layout.
 pub trait ForestHasher {
     type HashFunction: ForestHashFunction;
 }
 
+/// Trait for reading an original skeleton forest from some storage.
+/// The implementation may depend on the underlying storage layout.
 #[async_trait]
 pub trait ForestReader {
     /// Input required to start reading the storage trie.
