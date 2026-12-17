@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
 use starknet_api::core::{GlobalRoot, StateDiffCommitment};
-use starknet_api::hash::PoseidonHash;
+use starknet_api::hash::{PoseidonHash, StateRoots};
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::block_committer::commit::{
     commit_block,
@@ -42,6 +42,7 @@ use starknet_committer::db::forest_trait::forest_trait_witnesses::{
     ForestStorageWithWitnesses,
 };
 use starknet_committer::db::forest_trait::{
+    tree_hash_function_metadata,
     EmptyInitialReadContext,
     ForestMetadataType,
     ForestStorageWithEmptyReadContext,
@@ -56,6 +57,7 @@ use starknet_committer::db::serde_db_utils::{
 };
 use starknet_committer::forest::deleted_nodes::DeletedNodes;
 use starknet_committer::forest::filled_forest::FilledForest;
+use starknet_committer::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 use starknet_committer::patricia_merkle_tree::tree::LeavesRequest;
 use starknet_patricia_storage::errors::SerializationError;
 use starknet_patricia_storage::map_storage::CachedStorage;
@@ -176,8 +178,47 @@ where
         )
         .await
         .unwrap_or_default();
-        info!("Initializing committer with offset: {offset}");
+        Self::verify_or_record_tree_hash_function(&mut forest_storage).await;
+        info!(
+            "Initializing committer with offset: {offset}, tree hash function: {}",
+            ForestDB::HashFunction::NAME
+        );
         Self { forest_storage, config, offset, commitment_infos_range_lower_bound: BlockNumber(0) }
+    }
+
+    /// Records the hash function in a storage with no record and no tries. Panics on a mismatch.
+    pub async fn verify_or_record_tree_hash_function(forest_storage: &mut ForestDB) {
+        let tree_hash_function = ForestDB::HashFunction::NAME;
+        let stored_tree_hash_function = forest_storage
+            .read_metadata(ForestMetadataType::TreeHashFunction)
+            .await
+            .expect("Failed to read the tree hash function from the committer storage")
+            .map(|DbValue(name)| {
+                String::from_utf8(name).expect("The stored tree hash function is not UTF-8")
+            });
+        let state_roots = forest_storage
+            .read_roots(ForestDB::InitialReadContext::create_empty())
+            .await
+            .expect("Failed to read the roots of the committer storage");
+        let stored_tree_hash_function = match stored_tree_hash_function {
+            Some(stored_tree_hash_function) => stored_tree_hash_function,
+            None if state_roots == StateRoots::EMPTY => {
+                forest_storage
+                    .try_write_metadata(HashMap::from([tree_hash_function_metadata::<
+                        ForestDB::HashFunction,
+                    >()]))
+                    .await
+                    .expect("Failed to write the tree hash function to the committer storage");
+                return;
+            }
+            // Written before the hash functions were recorded.
+            None => TreeHashFunctionImpl::NAME.to_string(),
+        };
+        assert_eq!(
+            stored_tree_hash_function, tree_hash_function,
+            "The tree hash function of the committer storage is {stored_tree_hash_function}, but \
+             the committer is configured with {tree_hash_function}."
+        );
     }
 
     fn update_offset(&mut self, offset: BlockNumber) {
