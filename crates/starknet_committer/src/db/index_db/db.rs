@@ -114,9 +114,12 @@ pub(crate) static PATRICIA_PATHS_PREFIX: LazyLock<[u8; 32]> = LazyLock::new(|| {
 
 /// The db key prefix of the lowest height whose commitment infos were stored. No longer written,
 /// but existing storages still hold the key, so new prefixes must be derived past this one.
-#[expect(dead_code)]
 static COMMITMENT_INFOS_LOWER_BOUND_METADATA_PREFIX: LazyLock<[u8; 32]> =
     LazyLock::new(|| (Felt::from_bytes_be(&PATRICIA_PATHS_PREFIX) + Felt::ONE).to_bytes_be());
+
+static TREE_HASH_FUNCTION_METADATA_PREFIX: LazyLock<[u8; 32]> = LazyLock::new(|| {
+    (Felt::from_bytes_be(&COMMITMENT_INFOS_LOWER_BOUND_METADATA_PREFIX) + Felt::ONE).to_bytes_be()
+});
 
 /// The number of db keys holding the commitment infos of a block.
 pub const N_COMMITMENT_INFOS_KEYS_PER_BLOCK: usize = 2;
@@ -344,6 +347,9 @@ impl<S: Storage, H: IndexLayoutHasher> ForestMetadata for IndexDb<S, H> {
             ForestMetadataType::AccessedKeysDigest(block_number) => {
                 block_number_based_key(&ACCESSED_KEYS_DIGEST_METADATA_PREFIX, block_number)
             }
+            ForestMetadataType::TreeHashFunction => {
+                singleton_metadata_key(&TREE_HASH_FUNCTION_METADATA_PREFIX)
+            }
         })
     }
 
@@ -551,6 +557,10 @@ fn extract_root_hash<L: Leaf, H: TreeHashFunction<L>>(
 
 #[cfg(any(test, feature = "testing"))]
 impl<H> IndexDb<MapStorage, H> {
+    pub fn consume_storage(self) -> MapStorage {
+        self.storage
+    }
+
     /// Removes Patricia trie node keys while keeping commitment metadata and stored witness
     /// payloads. Tests can call this before replaying `read_paths_and_commit_block` to ensure
     /// the historical path reads persisted witnesses rather than re-fetching from tries.
