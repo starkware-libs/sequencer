@@ -4,6 +4,7 @@ use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
 
 use crate::block_committer::input::{contract_address_into_node_index, StarknetStorageKey};
+use crate::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 use crate::patricia_merkle_tree::types::{
     fixed_hex_string_no_prefix,
     CompressedPayload,
@@ -24,7 +25,7 @@ fn test_cast_to_node_index(
             &ContractAddress::try_from(Felt::from(leaf_index)).unwrap(),
         )
     } else {
-        (&StarknetStorageKey::from(leaf_index)).into()
+        TreeHashFunctionImpl::storage_leaf_index(&StarknetStorageKey::from(leaf_index))
     };
     assert_eq!(actual, expected_node_index);
 }
