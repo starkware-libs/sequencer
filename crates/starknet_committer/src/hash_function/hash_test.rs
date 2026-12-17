@@ -259,6 +259,13 @@ fn test_global_root_per_hash_function() {
             state_roots.classes_trie_root_hash.0,
         ])
     );
+    // The expected root was computed elsewhere.
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&state_roots).0,
+        Felt::from_hex_unchecked(
+            "0x5b9ac74ee76c5047a871c6eca9873ef4464b19fae0be9f8ebc54c7bffec24c8"
+        )
+    );
     assert_eq!(
         Blake2sTreeHashFunction::global_root(&StateRoots::EMPTY),
         GlobalRoot::ROOT_OF_EMPTY_STATE
