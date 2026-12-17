@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::env;
+use std::num::NonZeroU64;
 use std::sync::{Arc, LazyLock};
 
-use blockifier::bouncer::{BouncerConfig, BouncerWeights};
+use blockifier::bouncer::{BouncerConfig, BouncerWeights, BuiltinInstanceLimits};
 use blockifier::context::{ChainInfo, FeeTokenAddresses};
 use blockifier::execution::contract_class::{CompiledClassV0, CompiledClassV1};
 use blockifier::state::cached_state::CommitmentStateDiff;
@@ -92,27 +93,40 @@ pub fn get_chain_info(
     }
 }
 
-/// How many times the default block proving gas a reexecuted block may use.
-const REEXECUTION_PROVING_GAS_FACTOR: u64 = 100;
+/// How many times the default block capacity a reexecuted block may use.
+const REEXECUTION_CAPACITY_FACTOR: NonZeroU64 = NonZeroU64::new(100).unwrap();
 
 /// Returns the bouncer config for reexecuting a block.
 ///
 /// Reexecution replays blocks that were already closed, so the bouncer must never close them
-/// early. [`BouncerConfig::max`] keeps `proving_gas` at its default to keep the induced builtin
-/// gas costs in range, and a historical block may exceed it under the current storage trie
-/// pricing. The induced builtin costs scale with `proving_gas`, so the extra room goes to the
-/// step-based resources, such as the storage trie updates.
+/// early. [`BouncerConfig::max`] keeps `proving_gas` and the builtin instance limits at their
+/// defaults, and a historical block may exceed them under the current storage trie pricing.
+/// Scale both by the same factor: the induced builtin gas costs (`proving_gas / limit`) stay the
+/// same, while the block has room for that many times the default steps and builtins.
 pub fn get_reexecution_bouncer_config() -> BouncerConfig {
     let max_config = BouncerConfig::max();
-    let default_proving_gas = max_config.block_max_capacity.proving_gas;
+    let scale_gas =
+        |gas: GasAmount| GasAmount(gas.0.saturating_mul(REEXECUTION_CAPACITY_FACTOR.get()));
+    let scale_limit = |limit: NonZeroU64| limit.saturating_mul(REEXECUTION_CAPACITY_FACTOR);
+    let limits = max_config.builtin_instance_limits;
     BouncerConfig {
         block_max_capacity: BouncerWeights {
-            proving_gas: GasAmount(
-                default_proving_gas.0.saturating_mul(REEXECUTION_PROVING_GAS_FACTOR),
-            ),
+            proving_gas: scale_gas(max_config.block_max_capacity.proving_gas),
             ..max_config.block_max_capacity
         },
-        ..max_config
+        builtin_instance_limits: BuiltinInstanceLimits {
+            pedersen: scale_limit(limits.pedersen),
+            range_check: scale_limit(limits.range_check),
+            range_check96: scale_limit(limits.range_check96),
+            poseidon: scale_limit(limits.poseidon),
+            ecdsa: scale_limit(limits.ecdsa),
+            ecop: scale_limit(limits.ecop),
+            bitwise: scale_limit(limits.bitwise),
+            keccak: scale_limit(limits.keccak),
+            add_mod: scale_limit(limits.add_mod),
+            mul_mod: scale_limit(limits.mul_mod),
+            blake: scale_limit(limits.blake),
+        },
     }
 }
 
