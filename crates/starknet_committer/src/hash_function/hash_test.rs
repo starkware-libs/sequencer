@@ -281,7 +281,7 @@ fn test_low_251_bits() {
 }
 
 #[rstest]
-// The expected Blake2s leaf indices were computed elsewhere.
+// The expected Blake2s leaf indices come from an independent implementation.
 #[case::key_below_2_pow_63(
     Felt::from(7_u8),
     "0x4b2400956127ec82b8b4f6aca24db39d6e63aa569c8a4dddcaac8d88c14e848"
