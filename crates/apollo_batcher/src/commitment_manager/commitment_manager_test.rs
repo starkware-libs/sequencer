@@ -627,6 +627,7 @@ async fn write_first_block_with_partial_block_hash(
         .storage_writer
         .expect_set_global_root_and_block_hash()
         .times(usize::from(configured_block_hash.is_none()))
+        .withf(|_, _, block_hash| block_hash.is_some())
         .returning(|_, _, _| Ok(()));
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;

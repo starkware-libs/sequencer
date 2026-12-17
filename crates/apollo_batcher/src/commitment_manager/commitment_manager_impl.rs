@@ -26,7 +26,7 @@ use starknet_committer::patricia_merkle_tree::types::CompressedStateCommitmentIn
 use tokio::sync::mpsc::error::{TryRecvError, TrySendError};
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 use tokio::time::{sleep, Duration};
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use crate::batcher::{BatcherStorageReader, BatcherStorageWriter};
 use crate::commitment_manager::errors::CommitmentManagerError;
@@ -291,20 +291,19 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
                 ..
             }) = first_block_with_partial_block_hash.as_ref()
             {
-                match expected_block_hash {
-                    Some(expected_block_hash) if height == *block_number => assert_eq!(
-                        *expected_block_hash,
-                        block_hash.expect(
-                            "The block hash of the first new block should be finalized and \
-                             therefore set."
+                if height == *block_number {
+                    match expected_block_hash {
+                        Some(expected_block_hash) => assert_eq!(
+                            *expected_block_hash,
+                            block_hash.expect(
+                                "The block hash of the first new block should be finalized and \
+                                 therefore set."
+                            ),
+                            "The calculated block hash of the first new block ({block_hash:?}) \
+                             does not match the configured block hash ({expected_block_hash:?})"
                         ),
-                        "The calculated block hash of the first new block ({block_hash:?}) does \
-                         not match the configured block hash ({expected_block_hash:?})"
-                    ),
-                    None if height == *block_number => {
-                        info!("No block hash is configured for block {height}; not verifying it.")
+                        None => warn!("The calculated hash of block {height} is not verified."),
                     }
-                    Some(_) | None => {}
                 }
             }
 
