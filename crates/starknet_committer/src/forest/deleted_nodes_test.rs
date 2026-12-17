@@ -18,6 +18,7 @@ use crate::block_committer::measurements_util::NoMeasurements;
 use crate::db::forest_trait::{ForestWriterWithMetadata, StorageInitializer};
 use crate::db::index_db::db::{IndexDb, IndexDbReadContext};
 use crate::forest::deleted_nodes::DeletedNodes;
+use crate::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
 
 const CONTRACT_ADDRESS: ContractAddress = ContractAddress(PatriciaKey::from_hex_unchecked("0x100"));
 
@@ -60,7 +61,7 @@ async fn commit_block_and_write(
 }
 
 fn leaf_node_index(storage_key: u128) -> NodeIndex {
-    (&StarknetStorageKey::from(storage_key)).into()
+    TreeHashFunctionImpl::storage_leaf_index(&StarknetStorageKey::from(storage_key))
 }
 
 /// Tests the detection of deleted nodes.
@@ -163,7 +164,7 @@ async fn test_find_deleted_nodes_leaves_0_1_2_3_delete_3() {
 
     // Convert storage keys to node indices
     let storage_key_3 = StarknetStorageKey::from(3u128);
-    let leaf_3_node_index: NodeIndex = (&storage_key_3).into();
+    let leaf_3_node_index = TreeHashFunctionImpl::storage_leaf_index(&storage_key_3);
 
     // Calculate the expected deleted nodes:
     // When deleting leaf 3 from a tree with leaves 0, 1, 2, 3, only leaf 3 itself is deleted.
@@ -176,7 +177,7 @@ async fn test_find_deleted_nodes_leaves_0_1_2_3_delete_3() {
 #[tokio::test]
 async fn test_delete_storage_trie() {
     let storage_key_0 = StarknetStorageKey::from(0u128);
-    let leaf_0_node_index: NodeIndex = (&storage_key_0).into();
+    let leaf_0_node_index = TreeHashFunctionImpl::storage_leaf_index(&storage_key_0);
 
     let expected_deleted_nodes = HashSet::from([leaf_0_node_index, NodeIndex::ROOT]);
 

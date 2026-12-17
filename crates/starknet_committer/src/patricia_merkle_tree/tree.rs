@@ -49,7 +49,7 @@ impl OriginalSkeletonTreeConfig for OriginalSkeletonTrieConfig {
 }
 
 /// Requested trie leaves for Patricia witness collection (classes trie, contracts trie, and
-/// per-contract storage leaves). Built via [`From`] from [`AccessedKeys`].
+/// per-contract storage leaves). Built by [`LeavesRequest::new`] from [`AccessedKeys`].
 #[derive(Clone)]
 pub struct LeavesRequest {
     pub class_leaf_indices: Vec<NodeIndex>,

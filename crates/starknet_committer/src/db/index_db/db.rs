@@ -260,12 +260,12 @@ where
     type NodeLayout = IndexNodeLayout<H>;
 }
 
-// TODO(Ariel): define an IndexDbInitialRead empty type, and check whether each tree is empty inside
-// create_xxx_trie.
 impl<S: Storage, H: ForestHashFunction> ForestHasher for IndexDb<S, H> {
     type HashFunction = H;
 }
 
+// TODO(Ariel): define an IndexDbInitialRead empty type, and check whether each tree is empty inside
+// create_xxx_trie.
 #[async_trait]
 impl<S: Storage, H: IndexLayoutHasher> ForestReader for IndexDb<S, H> {
     type InitialReadContext = IndexDbReadContext;
