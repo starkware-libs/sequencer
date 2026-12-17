@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797342074656,
+  "lastUpdate": 1797499451389,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -1257,6 +1257,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1522.15370274,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "97383386+yoavGrs@users.noreply.github.com",
+            "name": "yoavGrs",
+            "username": "yoavGrs"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "abb47816b03ad5ed35559499adb01e469c209ddc",
+          "message": "papyrus_base_layer: log the host and endpoint index of the L1 node URLs (#15388)\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-17T09:03:43Z",
+          "tree_id": "33a2250043623aa9a2ab397a8b4efad4f6419ad0",
+          "url": "https://github.com/starkware-libs/sequencer/commit/abb47816b03ad5ed35559499adb01e469c209ddc"
+        },
+        "date": 1797499450873,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 934.78498353,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1468.7649506300002,
             "unit": "ms"
           }
         ]
