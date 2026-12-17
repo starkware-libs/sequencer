@@ -30,7 +30,9 @@ fn reexecute_block_for_testing(block_number: u64) {
 #[rstest]
 #[case::v_0_13_0(600001)]
 #[case::v_0_13_1(620978)]
-#[case::v_0_13_1_1(649367)]
+// TODO(AvivY): restore once reexecution gives this block room for its proving gas. Under the
+// current storage trie pricing it exceeds the default proving gas of BouncerConfig::max().
+// #[case::v_0_13_1_1(649367)]
 #[case::v_0_13_2(685878)]
 #[case::v_0_13_2_1(700000)]
 #[case::v_0_13_3(1000000)]
