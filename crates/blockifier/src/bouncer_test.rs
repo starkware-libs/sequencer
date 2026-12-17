@@ -9,6 +9,7 @@ use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
 use expect_test::expect;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use rstest::{fixture, rstest};
+use starknet_api::block::BlockNumber;
 use starknet_api::contract_class::compiled_class_hash::HashVersion;
 use starknet_api::core::{ClassHash, CompiledClassHash};
 use starknet_api::execution_resources::GasAmount;
@@ -33,10 +34,13 @@ use crate::context::BlockContext;
 use crate::execution::call_info::{
     cairo_primitive_counter_map,
     CairoPrimitiveCounterMap,
+    CallInfo,
     ExecutionSummary,
     ExtendedExecutionResources,
     OpcodeCounterMap,
+    StorageAccessTracker,
 };
+use crate::execution::entry_point::CallEntryPoint;
 use crate::fee::resources::{
     ComputationResources,
     StarknetResources,
@@ -792,6 +796,49 @@ fn test_transaction_storage_points_within_max_capacity(
 }
 
 /// This test verifies that `get_tx_weights` returns a reasonable casm hash computation data.
+/// Each distinct block number read via `get_block_hash` is a storage point, once per block.
+#[rstest]
+fn test_bouncer_counts_block_hash_reads_as_storage_points(
+    block_context: BlockContext,
+    mut state: CachedState<DictStateReader>,
+) {
+    let call_reading_blocks = |block_numbers: &[u64]| CallInfo {
+        call: CallEntryPoint { class_hash: Some(class_hash!(1_u8)), ..Default::default() },
+        storage_access_tracker: StorageAccessTracker {
+            accessed_blocks: block_numbers.iter().copied().map(BlockNumber).collect(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bouncer = Bouncer::new(BouncerConfig::max());
+    let mut add_tx = |call_info: CallInfo| {
+        let mut tx_execution_summary = call_info.summarize(&block_context.versioned_constants);
+        // The class hash is not declared in the test state, so skip its CASM hash pricing.
+        tx_execution_summary.executed_class_hashes.clear();
+        bouncer
+            .try_update(
+                &TransactionalState::create_transactional(&mut state),
+                &StateChangesKeys::default(),
+                &tx_execution_summary,
+                &CairoPrimitiveCounterMap::default(),
+                &TransactionResources::default(),
+                &block_context.versioned_constants,
+                GasAmount::ZERO,
+            )
+            .unwrap();
+        bouncer.get_bouncer_weights().n_storage_points
+    };
+
+    // Distinct block numbers in one transaction.
+    assert_eq!(add_tx(call_reading_blocks(&[10, 11, 12])), 3);
+    // A block number read by both a call and its inner call counts once.
+    let call_with_inner_call =
+        CallInfo { inner_calls: vec![call_reading_blocks(&[13])], ..call_reading_blocks(&[13]) };
+    assert_eq!(add_tx(call_with_inner_call), 4);
+    // A block number already read by an earlier transaction in the block counts nothing.
+    assert_eq!(add_tx(call_reading_blocks(&[10])), 4);
+}
+
 /// A contract tree traversal costs the same as a storage read, but it is not a storage point.
 #[rstest]
 fn test_contract_tree_traversals_are_priced_but_not_limited(block_context: BlockContext) {
