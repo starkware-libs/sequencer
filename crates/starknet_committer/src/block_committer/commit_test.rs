@@ -64,6 +64,28 @@ const EXPECTED_ROOTS_RANDOM_CASE: Expect = expect![[r#"
     }
 "#]];
 
+const EXPECTED_BLAKE2S_ROOTS_SIMPLE_CASE: Expect = expect![[r#"
+    StateRoots {
+        contracts_trie_root_hash: HashOutput(
+            0x6db941fa93e9d2e1e0447f76eadeaef95baa974ca8361857b23a633ea53c151,
+        ),
+        classes_trie_root_hash: HashOutput(
+            0x574400c1a83a274dae8fdabce2c8b0524649acf81d09731e5ff36b6c95766a5,
+        ),
+    }
+"#]];
+
+const EXPECTED_BLAKE2S_ROOTS_RANDOM_CASE: Expect = expect![[r#"
+    StateRoots {
+        contracts_trie_root_hash: HashOutput(
+            0x1c21a703db83a267786a2fd812d40b17bb629c7079fcdb5314759c548fcdea,
+        ),
+        classes_trie_root_hash: HashOutput(
+            0x0,
+        ),
+    }
+"#]];
+
 const N_RANDOM_STATE_UPDATES: usize = 200;
 
 impl From<StateRoots> for FactsDbInitialRead {
@@ -108,6 +130,23 @@ async fn test_commit_two_consecutive_blocks_index_layout(
     #[case] expected_roots: &Expect,
 ) {
     test_commit_two_consecutive_blocks::<IndexDb<MapStorage>>(
+        IndexDb::new,
+        IndexDbReadContext::create_empty(),
+        state_diffs,
+        expected_roots,
+    )
+    .await;
+}
+
+#[rstest]
+#[case([get_first_state_diff(), get_second_state_diff()], &EXPECTED_BLAKE2S_ROOTS_SIMPLE_CASE)]
+#[case(get_random_state_diffs(), &EXPECTED_BLAKE2S_ROOTS_RANDOM_CASE)]
+#[tokio::test]
+async fn test_commit_two_consecutive_blocks_index_layout_blake2s(
+    #[case] state_diffs: [StateDiff; 2],
+    #[case] expected_roots: &Expect,
+) {
+    test_commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
         IndexDb::new,
         IndexDbReadContext::create_empty(),
         state_diffs,
@@ -165,6 +204,25 @@ async fn test_blake2s_storage_trie_root() {
         filled_forest.storage_tries[&*FIRST_CONTRACT_ADDRESS].get_root_hash(),
         HashOutput(expected_root)
     );
+}
+
+/// A storage value of zero removes the leaf from the place of the hash of its key.
+#[tokio::test]
+async fn test_blake2s_storage_leaf_deletion() {
+    let storage_update = |value: u8| StateDiff {
+        storage_updates: HashMap::from([(
+            *FIRST_CONTRACT_ADDRESS,
+            HashMap::from([(StarknetStorageKey::from(7_u128), StarknetStorageValue(value.into()))]),
+        )]),
+        ..Default::default()
+    };
+    let roots = commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+        IndexDb::new,
+        IndexDbReadContext::create_empty(),
+        [storage_update(9), storage_update(0)],
+    )
+    .await;
+    assert_eq!(roots, StateRoots::EMPTY);
 }
 
 /// A commit on top of a stored forest gives the roots of one commit of both state diffs.
