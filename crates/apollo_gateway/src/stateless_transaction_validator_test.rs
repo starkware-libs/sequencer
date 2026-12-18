@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::vec;
 
 use apollo_config::behavior_mode::BehaviorMode;
@@ -67,13 +67,12 @@ static DEFAULT_VALIDATOR_CONFIG_FOR_TESTING: LazyLock<StatelessTransactionValida
         max_calldata_length: 10,
         max_signature_length: 1,
         max_proof_size: 10,
+        min_proof_size: 0,
         max_contract_bytecode_size: 100_000,
         max_contract_class_object_size: 100_000,
         min_sierra_version: *MIN_SIERRA_VERSION,
         max_sierra_version: *MAX_SIERRA_VERSION,
         allow_client_side_proving: true,
-        allow_proof_version_v1: false,
-        allow_proof_version_v2: true,
     });
 
 #[rstest]
@@ -324,6 +323,18 @@ fn test_invalid_max_l2_gas_amount(
     StatelessTransactionValidatorError::ProofTooLarge {
         proof_size: 2,
         max_proof_size: 1
+    },
+    vec![TransactionType::Invoke],
+)]
+#[case::client_side_proving_proof_too_small(
+    StatelessTransactionValidatorConfig {
+        min_proof_size: 3,
+        ..*DEFAULT_VALIDATOR_CONFIG_FOR_TESTING
+    },
+    RpcTransactionArgs { proof_facts: proof_facts![Felt::ONE], proof: proof![1, 2], ..Default::default() },
+    StatelessTransactionValidatorError::ProofTooSmall {
+        proof_size: 2,
+        min_proof_size: 3
     },
     vec![TransactionType::Invoke],
 )]
@@ -686,35 +697,27 @@ fn test_client_side_proving_flag(
     }
 }
 
-/// A proof whose version the gateway has been configured to stop accepting is rejected, even
-/// though the protocol still allows it. The fixture proof facts are stamped V2, so only
-/// `allow_proof_version_v2` gates them.
+/// Only V2 proofs are accepted; proofs stamped with any other supported version are rejected,
+/// even where the protocol still allows them.
 #[rstest]
-#[case::v2_allowed(true, true)]
-#[case::v2_disallowed(false, false)]
-fn test_allow_proof_version(#[case] allow_proof_version_v2: bool, #[case] should_pass: bool) {
-    let config = StatelessTransactionValidatorConfig {
-        allow_proof_version_v2,
-        ..*DEFAULT_VALIDATOR_CONFIG_FOR_TESTING
-    };
+#[case::v0(ProofVersion::V0)]
+#[case::v1(ProofVersion::V1)]
+#[case::v2(ProofVersion::V2)]
+fn test_allowed_proof_version(#[case] proof_version: ProofVersion) {
+    let mut proof_facts = create_valid_proof_facts_for_testing();
+    Arc::make_mut(&mut proof_facts.0)[0] = proof_version.as_felt();
     let tx = rpc_tx_for_testing(
         TransactionType::Invoke,
-        RpcTransactionArgs {
-            proof_facts: create_valid_proof_facts_for_testing(),
-            proof: Proof::proof_for_testing(),
-            ..Default::default()
-        },
+        RpcTransactionArgs { proof_facts, proof: Proof::proof_for_testing(), ..Default::default() },
     );
 
-    let result = stateless_validator(config).validate(&tx);
-    if should_pass {
+    let result = stateless_validator(DEFAULT_VALIDATOR_CONFIG_FOR_TESTING.clone()).validate(&tx);
+    if proof_version == ProofVersion::V2 {
         assert_matches!(result, Ok(()));
     } else {
         assert_eq!(
             result.unwrap_err(),
-            StatelessTransactionValidatorError::ProofVersionNotAllowed {
-                proof_version: ProofVersion::V2
-            }
+            StatelessTransactionValidatorError::ProofVersionNotAllowed { proof_version }
         );
     }
 }

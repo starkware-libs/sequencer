@@ -146,9 +146,9 @@ const CHAIN_INFO_PATH: &str = "../resources/chain_info.json";
 const PRECONFIRMED_BLOCK_PATH: &str = "../resources/preconfirmed_block.json";
 
 const EXPECTED_OPERATOR_ADDRESS: Expect =
-    expect!["0x0357a35df0c8c6991f4c07bb9e3b23016312bcda48d6b8f0f785ae57c3f60076"];
+    expect!["0x0386f7aad263bb99708111f2bad7b696493336e127ad7648a9d7b86e9ef4c612"];
 const EXPECTED_FEE_TOKEN_ADDRESS: Expect =
-    expect!["0x03c41e41425f155bb5516ae09bf3da1c1829de84d6eecbcbadc7e0ebb6dcf0a1"];
+    expect!["0x04e4a3aa26bc302ab2a08db10681f2182ab46bd4e6821af12f8ecca815b98f12"];
 static OPERATOR_ADDRESS: LazyLock<ContractAddress> =
     LazyLock::new(|| contract_address!(EXPECTED_OPERATOR_ADDRESS.data));
 static FEE_TOKEN_ADDRESS: LazyLock<ContractAddress> =

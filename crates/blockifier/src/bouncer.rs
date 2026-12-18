@@ -6,7 +6,7 @@ use apollo_config::{ParamPath, ParamPrivacyInput, SerializedParam};
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
 use serde::{Deserialize, Serialize};
-use starknet_api::core::ClassHash;
+use starknet_api::core::{ClassHash, ContractAddress};
 use starknet_api::execution_resources::GasAmount;
 
 use crate::blockifier::transaction_executor::{
@@ -165,6 +165,11 @@ pub struct BouncerWeights {
     /// it includes allocation_cost for new storage keys and other non-execution costs.
     // NOTE: Must stay in sync with orchestrator_versioned_constants' max_block_size.
     pub receipt_l2_gas: GasAmount,
+    /// Storage points of the distinct storage entries (contract address, storage key) accessed in
+    /// the block: 1 per entry read, 3 per entry written, and 4 per entry allocated (written from
+    /// zero to nonzero). Each point is one storage trie traversal of the OS (see
+    /// `get_patricia_update_resources`).
+    pub n_storage_points: usize,
 }
 
 impl_variant_names_from_field_names!(BouncerWeights);
@@ -179,7 +184,8 @@ impl BouncerWeights {
         state_diff_size,
         sierra_gas,
         proving_gas,
-        receipt_l2_gas
+        receipt_l2_gas,
+        n_storage_points
     );
 
     pub fn has_room(&self, other: Self) -> bool {
@@ -196,6 +202,7 @@ impl BouncerWeights {
             n_txs: usize::MAX,
             proving_gas: GasAmount::MAX,
             receipt_l2_gas: GasAmount::MAX,
+            n_storage_points: usize::MAX,
         }
     }
 
@@ -209,6 +216,7 @@ impl BouncerWeights {
             n_txs: 0,
             proving_gas: GasAmount::ZERO,
             receipt_l2_gas: GasAmount::ZERO,
+            n_storage_points: 0,
         }
     }
 }
@@ -226,6 +234,7 @@ impl Default for BouncerWeights {
             proving_gas: GasAmount(5000000000),
             // NOTE: Must stay in sync with orchestrator_versioned_constants' max_block_size.
             receipt_l2_gas: GasAmount(5800000000),
+            n_storage_points: 6000,
         }
     }
 }
@@ -281,6 +290,13 @@ impl SerializeConfig for BouncerWeights {
              plus state allocation costs. Should equal max_block_size.",
             ParamPrivacyInput::Public,
         )]));
+        dump.append(&mut BTreeMap::from([ser_param(
+            "n_storage_points",
+            &self.n_storage_points,
+            "An upper bound on the total storage points in a block: 1 per storage entry read, 3 \
+             per entry written, and 4 per entry allocated.",
+            ParamPrivacyInput::Public,
+        )]));
         dump
     }
 }
@@ -290,7 +306,8 @@ impl std::fmt::Display for BouncerWeights {
         write!(
             f,
             "BouncerWeights {{ l1_gas: {}, message_segment_length: {}, n_events: {}, n_txs: {}, \
-             state_diff_size: {}, sierra_gas: {}, proving_gas: {}, receipt_l2_gas: {} }}",
+             state_diff_size: {}, sierra_gas: {}, proving_gas: {}, receipt_l2_gas: {}, \
+             n_storage_points: {} }}",
             self.l1_gas,
             self.message_segment_length,
             self.n_events,
@@ -299,6 +316,7 @@ impl std::fmt::Display for BouncerWeights {
             self.sierra_gas,
             self.proving_gas,
             self.receipt_l2_gas,
+            self.n_storage_points,
         )
     }
 }
@@ -569,6 +587,7 @@ pub struct Bouncer {
     // Additional info; maintained and used to calculate the residual contribution of a transaction
     // to the accumulated weights.
     pub visited_storage_entries: HashSet<StorageEntry>,
+    pub accessed_contract_addresses: HashSet<ContractAddress>,
     pub state_changes_keys: StateChangesKeys,
     pub bouncer_config: BouncerConfig,
     accumulated_weights: TxWeights,
@@ -583,6 +602,7 @@ impl Bouncer {
     pub fn empty() -> Self {
         Bouncer {
             visited_storage_entries: HashSet::default(),
+            accessed_contract_addresses: HashSet::default(),
             state_changes_keys: StateChangesKeys::default(),
             bouncer_config: BouncerConfig::empty(),
             accumulated_weights: TxWeights::empty(),
@@ -647,10 +667,15 @@ impl Bouncer {
             .visited_storage_entries
             .difference(&self.visited_storage_entries)
             .count();
+        let n_marginal_visited_contract_entries = tx_execution_summary
+            .accessed_contract_addresses
+            .difference(&self.accessed_contract_addresses)
+            .count();
         let tx_weights = get_tx_weights(
             state_reader,
             &marginal_executed_class_hashes,
             n_marginal_visited_storage_entries,
+            n_marginal_visited_contract_entries,
             tx_resources,
             &marginal_state_changes_keys,
             versioned_constants,
@@ -717,6 +742,7 @@ impl Bouncer {
             .casm_hash_computation_data_proving_gas
             .extend(tx_weights.casm_hash_computation_data_proving_gas);
         self.visited_storage_entries.extend(&tx_execution_summary.visited_storage_entries);
+        self.accessed_contract_addresses.extend(&tx_execution_summary.accessed_contract_addresses);
         // Note: cancelling writes (0 -> 1 -> 0) will not be removed, but it's fine since fee was
         // charged for them.
         // Also, `get_patricia_update_resources` relies on this property - each cell must
@@ -912,6 +938,7 @@ pub fn get_tx_weights<S: StateReader>(
     state_reader: &S,
     executed_class_hashes: &HashSet<ClassHash>,
     n_visited_storage_entries: usize,
+    n_visited_contract_entries: usize,
     tx_resources: &TransactionResources,
     state_changes_keys: &StateChangesKeys,
     versioned_constants: &VersionedConstants,
@@ -928,11 +955,19 @@ pub fn get_tx_weights<S: StateReader>(
         map_class_hash_to_casm_hash_computation_resources(state_reader, executed_class_hashes)?;
 
     // Patricia update + transaction resources.
-    let patricia_update_resources = get_patricia_update_resources(
-        n_visited_storage_entries,
-        // TODO(Yoni): consider counting here the global contract tree and the aliases as well.
-        state_changes_keys.storage_keys.len(),
-    );
+    // TODO(Yoni): consider counting here the contract address aliases as well.
+    // A written entry is also visited, so a write adds up to 3 points, and 4 when it allocates
+    // the entry (zero to nonzero), which approximates allocating a new alias for its key.
+    let n_allocated_storage_keys =
+        tx_resources.starknet_resources.state.state_changes_for_fee.n_allocated_keys;
+    let n_storage_points = n_visited_storage_entries
+        + 2 * state_changes_keys.storage_keys.len()
+        + n_allocated_storage_keys;
+    // Contract tree traversals are priced but not counted as storage points.
+    let n_contract_tree_traversals =
+        n_visited_contract_entries + state_changes_keys.modified_contracts.len();
+    let patricia_update_resources =
+        get_patricia_update_resources(n_storage_points + n_contract_tree_traversals);
     let vm_resources =
         &tx_resources.computation.total_extended_vm_resources() + &patricia_update_resources;
 
@@ -997,6 +1032,7 @@ pub fn get_tx_weights<S: StateReader>(
         n_txs: 1,
         proving_gas: total_proving_gas,
         receipt_l2_gas,
+        n_storage_points,
     };
 
     Ok(TxWeights {
@@ -1039,26 +1075,24 @@ pub fn map_class_hash_to_casm_hash_computation_resources<S: StateReader>(
         .collect()
 }
 
-/// Returns the estimated Cairo resources for Patricia tree updates given the accessed and
-/// modified storage entries.
+/// Returns the estimated Cairo resources for Patricia tree updates given the number of trie
+/// traversals of the OS. Each storage point is one storage trie traversal:
+///   1. A read traverses the previous tree (1 point).
+///   2. A write traverses the previous tree, the new tree, and the alias contract tree to read the
+///      key's alias (3 points).
+///   3. A write that allocates the entry (zero to nonzero) also writes a new alias (4 points).
+///      Allocation approximates a new alias: aliases are per key and allocated once per key.
 ///
-/// Each access (read or write) requires a traversal of the previous tree, and a write access
-/// requires an additional traversal of the new tree.
+/// The alias traversals exist only because of the stateful compression (aliases); remove them if
+/// the compression is removed.
 ///
-/// Note:
-///   1. n_visited_storage_entries includes both read and write accesses, and may overlap with
-///      n_first_time_modified_storage_entries (if the first access to a cell was write) and may not
-///      (if a cell was read by a previous transaction and is now modified for the first time).
-///   2. In practice, the OS performs a multi-update, which is more efficient than performing
-///      separate updates. However, we use this conservative estimate for simplicity.
-pub fn get_patricia_update_resources(
-    n_visited_storage_entries: usize,
-    n_first_time_modified_storage_entries: usize,
-) -> ExecutionResources {
-    // The height of a Patricia tree with N uniformly distributed leaves is ~log(N).
-    const TREE_HEIGHT_UPPER_BOUND: usize = 24;
-    // TODO(Yoni, 1/5/2024): re-estimate this.
-    const STEPS_IN_TREE_PER_HEIGHT: usize = 16;
+/// Note: in practice, the OS performs a multi-update, which is more efficient than performing
+/// separate updates. However, we use this conservative estimate for simplicity.
+pub fn get_patricia_update_resources(n_tree_traversals: usize) -> ExecutionResources {
+    // An upper bound on the height of a storage tree in practice.
+    const TREE_HEIGHT_UPPER_BOUND: usize = 52;
+    // About the steps of a binary node, per height of one traversal.
+    const STEPS_IN_TREE_PER_HEIGHT: usize = 33;
     const PEDERSENS_PER_HEIGHT: usize = 1;
 
     let resources_per_tree_access = ExecutionResources {
@@ -1070,8 +1104,7 @@ pub fn get_patricia_update_resources(
         n_memory_holes: 0,
     };
 
-    // One traversal per access (read or write), and an additional one per write access.
-    &resources_per_tree_access * (n_visited_storage_entries + n_first_time_modified_storage_entries)
+    &resources_per_tree_access * n_tree_traversals
 }
 
 // TODO(Dan): refactor to reduce the number of arguments.
@@ -1090,6 +1123,7 @@ pub fn verify_tx_weights_within_max_capacity<S: StateReader>(
         state_reader,
         &tx_execution_summary.executed_class_hashes,
         tx_execution_summary.visited_storage_entries.len(),
+        tx_execution_summary.accessed_contract_addresses.len(),
         tx_resources,
         tx_state_changes_keys,
         versioned_constants,

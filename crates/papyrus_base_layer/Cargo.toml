@@ -21,6 +21,7 @@ async-trait.workspace = true
 futures.workspace = true
 hex.workspace = true
 mockall.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 starknet-types-core.workspace = true
 starknet_api.workspace = true

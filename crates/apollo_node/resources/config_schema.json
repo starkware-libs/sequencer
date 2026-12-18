@@ -114,6 +114,11 @@
     "privacy": "Public",
     "value": 10000
   },
+  "batcher_config.static_config.block_builder_config.bouncer_config.block_max_capacity.n_storage_points": {
+    "description": "An upper bound on the total storage points in a block: 1 per storage entry read, 3 per entry written, and 4 per entry allocated.",
+    "privacy": "Public",
+    "value": 6000
+  },
   "batcher_config.static_config.block_builder_config.bouncer_config.block_max_capacity.n_txs": {
     "description": "An upper bound on the total number of transactions in a block.",
     "privacy": "Public",
@@ -3189,6 +3194,11 @@
     "privacy": "Public",
     "value": 40
   },
+  "gateway_config.static_config.max_concurrent_proof_verifications": {
+    "description": "Maximum number of client-side proof verifications (triggered by invoke transactions that carry a proof) allowed to run concurrently. Transactions with a proof arriving while this limit is reached are rejected immediately.",
+    "privacy": "Public",
+    "value": 8
+  },
   "gateway_config.static_config.proof_archive_writer_config.bucket_name": {
     "description": "The name of the bucket to write proofs to. An empty string indicates a test environment that does not connect to GCS.",
     "privacy": "Public",
@@ -3254,16 +3264,6 @@
     "privacy": "Public",
     "value": true
   },
-  "gateway_config.static_config.stateless_tx_validator_config.allow_proof_version_v1": {
-    "description": "If true, allows proofs stamped with proof version V1.",
-    "privacy": "Public",
-    "value": false
-  },
-  "gateway_config.static_config.stateless_tx_validator_config.allow_proof_version_v2": {
-    "description": "If true, allows proofs stamped with proof version V2.",
-    "privacy": "Public",
-    "value": true
-  },
   "gateway_config.static_config.stateless_tx_validator_config.max_calldata_length": {
     "description": "Limitation of calldata length.",
     "privacy": "Public",
@@ -3297,7 +3297,7 @@
   "gateway_config.static_config.stateless_tx_validator_config.max_sierra_version.minor": {
     "description": "The minor version of the configuration.",
     "privacy": "Public",
-    "value": 9
+    "value": 10
   },
   "gateway_config.static_config.stateless_tx_validator_config.max_sierra_version.patch": {
     "description": "The patch version of the configuration.",
@@ -3313,6 +3313,11 @@
     "description": "Minimum gas price for transactions.",
     "privacy": "Public",
     "value": 3000000000
+  },
+  "gateway_config.static_config.stateless_tx_validator_config.min_proof_size": {
+    "description": "Minimum size in bytes of a non-empty proof.",
+    "privacy": "Public",
+    "value": 50000
   },
   "gateway_config.static_config.stateless_tx_validator_config.min_sierra_version.major": {
     "description": "The major version of the configuration.",

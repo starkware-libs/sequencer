@@ -95,6 +95,17 @@ impl HttpTestClient {
             .unwrap()
     }
 
+    /// Posts `body` to the add_transaction endpoint as is, without serializing it.
+    pub async fn add_tx_with_raw_body(&self, body: String) -> Response {
+        self.client
+            .post(format!("http://{}/gateway/add_transaction", self.socket))
+            .header("content-type", "application/text")
+            .body(Body::from(body))
+            .send()
+            .await
+            .unwrap()
+    }
+
     pub async fn add_rpc_tx_with_zstd(&self, compressed_body: Vec<u8>) -> Response {
         self.client
             .post(format!("http://{}/gateway/add_rpc_transaction", self.socket))
