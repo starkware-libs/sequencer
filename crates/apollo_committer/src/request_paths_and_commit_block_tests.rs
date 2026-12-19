@@ -20,7 +20,7 @@ use starknet_api::core::{
     StateDiffCommitment,
     PATRICIA_KEY_UPPER_BOUND_FELT,
 };
-use starknet_api::hash::HashOutput;
+use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::block_committer::input::{
     contract_address_into_node_index,
@@ -29,7 +29,7 @@ use starknet_committer::block_committer::input::{
 };
 use starknet_committer::db::forest_trait::forest_trait_witnesses::ForestReaderWithWitnesses;
 use starknet_committer::db::serde_db_utils::accessed_keys_digest;
-use starknet_committer::hash_function::hash::TreeHashFunctionImpl;
+use starknet_committer::hash_function::hash::{Blake2sTreeHashFunction, TreeHashFunctionImpl};
 use starknet_committer::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use starknet_committer::patricia_merkle_tree::tree::LeavesRequest;
 use starknet_committer::patricia_merkle_tree::types::{
@@ -53,8 +53,10 @@ use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_functio
 use crate::committer::committer_test::{
     get_state_diff,
     new_test_committer,
+    new_test_committer_of_hash_function,
     pruning_config,
     ApolloTestCommitter,
+    TestHashFunction,
 };
 
 const ACCESSED_STORAGE_VALUE_1: u128 = 100;
@@ -85,11 +87,11 @@ static ACCESSED_KEYS: LazyLock<AccessedKeys> = LazyLock::new(|| AccessedKeys {
     ]),
 });
 
-static EXPECTED_ACCESSED_KEYS_DIGEST: LazyLock<[u8; 32]> = LazyLock::new(|| {
-    let mut leaves_request = LeavesRequest::from(&*ACCESSED_KEYS);
+fn expected_accessed_keys_digest<H: TestHashFunction>() -> [u8; 32] {
+    let mut leaves_request = LeavesRequest::new::<H>(&ACCESSED_KEYS);
     let sorted_leaves = leaves_request.sorted();
     accessed_keys_digest(&sorted_leaves)
-});
+}
 
 /// Leaf values for accessed class indices. Required to build facts-layout storage from the
 /// returned [`PreimageMap`], which contains inner nodes only.
@@ -226,19 +228,17 @@ async fn setup_and_read_paths(
         .unwrap()
 }
 
-fn leaf_hashes<Key, PatriciaLeaf>(
+fn leaf_hashes<H, Key, PatriciaLeaf>(
     leaves: &HashMap<Key, PatriciaLeaf>,
     key_into_node_index: impl Fn(&Key) -> NodeIndex,
 ) -> HashMap<NodeIndex, HashOutput>
 where
     PatriciaLeaf: Leaf,
-    TreeHashFunctionImpl: TreeHashFunction<PatriciaLeaf>,
+    H: TreeHashFunction<PatriciaLeaf>,
 {
     leaves
         .iter()
-        .map(|(key, leaf)| {
-            (key_into_node_index(key), TreeHashFunctionImpl::compute_leaf_hash(leaf))
-        })
+        .map(|(key, leaf)| (key_into_node_index(key), H::compute_leaf_hash(leaf)))
         .collect()
 }
 
@@ -257,7 +257,7 @@ fn preimage_map_from_commitment_info(commitment_info: &CommitmentInfo) -> Preima
 
 /// Verifies that `commitment_infos` contains valid Patricia proofs for the membership of each
 /// accessed leaf.
-fn verify_witness_patricia_paths(
+fn verify_witness_patricia_paths<H: TestHashFunction>(
     commitment_infos: &StateCommitmentInfos,
     accessed_keys: &AccessedKeys,
     class_leaves: &HashMap<ClassHash, CommitterCompiledClassHash>,
@@ -265,18 +265,18 @@ fn verify_witness_patricia_paths(
     storage_leaves: &HashMap<ContractAddress, HashMap<StarknetStorageKey, StarknetStorageValue>>,
 ) {
     let classes_trie_info = &commitment_infos.classes_trie_commitment_info;
-    verify_patricia_proof::<CommitterCompiledClassHash, TreeHashFunctionImpl>(
+    verify_patricia_proof::<CommitterCompiledClassHash, H>(
         classes_trie_info.updated_root,
         &preimage_map_from_commitment_info(classes_trie_info),
-        &leaf_hashes(class_leaves, class_hash_into_node_index),
+        &leaf_hashes::<H, _, _>(class_leaves, class_hash_into_node_index),
     )
     .unwrap_or_else(|error| panic!("classes trie proof verification failed: {error}"));
 
     let contracts_trie_info = &commitment_infos.contracts_trie_commitment_info;
-    verify_patricia_proof::<ContractState, TreeHashFunctionImpl>(
+    verify_patricia_proof::<ContractState, H>(
         contracts_trie_info.updated_root,
         &preimage_map_from_commitment_info(contracts_trie_info),
-        &leaf_hashes(contract_leaves, contract_address_into_node_index),
+        &leaf_hashes::<H, _, _>(contract_leaves, contract_address_into_node_index),
     )
     .unwrap_or_else(|error| panic!("contracts trie proof verification failed: {error}"));
 
@@ -285,14 +285,14 @@ fn verify_witness_patricia_paths(
             commitment_infos.storage_tries_commitment_infos.get(contract_address).unwrap_or_else(
                 || panic!("missing storage trie commitment info for {contract_address:?}"),
             );
-        verify_patricia_proof::<StarknetStorageValue, TreeHashFunctionImpl>(
+        verify_patricia_proof::<StarknetStorageValue, H>(
             storage_info.updated_root,
             &preimage_map_from_commitment_info(storage_info),
-            &leaf_hashes(
+            &leaf_hashes::<H, _, _>(
                 storage_leaves.get(contract_address).unwrap_or_else(|| {
                     panic!("missing storage leaves for contract {contract_address:?}")
                 }),
-                |key| NodeIndex::from(key),
+                H::storage_leaf_index,
             ),
         )
         .unwrap_or_else(|error| {
@@ -301,14 +301,14 @@ fn verify_witness_patricia_paths(
     }
 }
 
-async fn assert_witnesses_and_digest_present(
-    committer: &mut ApolloTestCommitter,
+async fn assert_witnesses_and_digest_present<H: TestHashFunction>(
+    committer: &mut ApolloTestCommitter<H>,
     height: BlockNumber,
     expected_commitment_infos: &StateCommitmentInfos,
 ) {
     assert_eq!(
         committer.load_witnesses_digest(height).await.unwrap(),
-        Some(*EXPECTED_ACCESSED_KEYS_DIGEST),
+        Some(expected_accessed_keys_digest::<H>()),
     );
     let stored_commitment_infos = committer
         .forest_storage
@@ -383,7 +383,16 @@ async fn commit_block_without_commitment_infos(committer: &mut ApolloTestCommitt
 ///    [assert_witnesses_and_digest_present].
 #[tokio::test]
 async fn read_paths_and_commit_block_happy_flow() {
-    let mut committer = new_test_committer().await;
+    read_paths_and_commit_block_happy_flow_of_hash_function::<TreeHashFunctionImpl>().await;
+}
+
+#[tokio::test]
+async fn read_paths_and_commit_block_happy_flow_blake2s() {
+    read_paths_and_commit_block_happy_flow_of_hash_function::<Blake2sTreeHashFunction>().await;
+}
+
+async fn read_paths_and_commit_block_happy_flow_of_hash_function<H: TestHashFunction>() {
+    let mut committer = new_test_committer_of_hash_function::<H>().await;
     let height = 0;
     let state_diff = BLOCK_0_STATE_DIFF.clone();
     let state_diff_commitment = Some(calculate_state_diff_hash(&state_diff));
@@ -415,12 +424,19 @@ async fn read_paths_and_commit_block_happy_flow() {
             )
         })
         .collect();
-    verify_witness_patricia_paths(
+    verify_witness_patricia_paths::<H>(
         &commitment_infos,
         &accessed_keys,
         &ACCESSED_CLASS_LEAVES,
         &contract_leaves,
         &ACCESSED_STORAGE_LEAVES,
+    );
+    assert_eq!(
+        response.global_root,
+        H::global_root(&StateRoots {
+            contracts_trie_root_hash: commitment_infos.contracts_trie_commitment_info.updated_root,
+            classes_trie_root_hash: commitment_infos.classes_trie_commitment_info.updated_root,
+        })
     );
 
     // Historical replay should load the persisted commitment infos; remove trie nodes to assert

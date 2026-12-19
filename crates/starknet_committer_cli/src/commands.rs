@@ -467,7 +467,7 @@ pub async fn run_storage_benchmark<S: Storage>(
 
     let n_iterations = flavor.n_iterations(n_iterations);
 
-    let mut index_db = IndexDb::new(storage);
+    let mut index_db: IndexDb<_> = IndexDb::new(storage);
     for block_number in curr_block_number..n_iterations {
         info!("Committer storage benchmark iteration {}/{}", block_number + 1, n_iterations);
         // Seed is created from block number, to be independent of restarts using checkpoints.

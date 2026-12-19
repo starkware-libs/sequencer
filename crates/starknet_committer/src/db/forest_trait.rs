@@ -27,6 +27,7 @@ use crate::forest::deleted_nodes::DeletedNodes;
 use crate::forest::filled_forest::FilledForest;
 use crate::forest::forest_errors::{ForestError, ForestResult};
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
@@ -40,6 +41,12 @@ pub enum ForestMetadataType {
     StateRoot(DbBlockNumber),
     /// BLAKE2s digest of the canonical accessed-keys set for the block.
     AccessedKeysDigest(DbBlockNumber),
+    /// [`ForestHashFunction::NAME`]. A storage without it holds Pedersen and Poseidon tries.
+    TreeHashFunction,
+}
+
+pub fn tree_hash_function_metadata<H: ForestHashFunction>() -> (ForestMetadataType, DbValue) {
+    (ForestMetadataType::TreeHashFunction, DbValue(H::NAME.as_bytes().to_vec()))
 }
 
 #[async_trait]
@@ -68,6 +75,10 @@ pub trait ForestMetadata {
         let db_key = Self::metadata_key(metadata_type);
         updates.insert(db_key, value)
     }
+}
+
+pub trait ForestHasher {
+    type HashFunction: ForestHashFunction;
 }
 
 /// Trait for reading an original skeleton forest from some storage.

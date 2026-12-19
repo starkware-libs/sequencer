@@ -1,7 +1,7 @@
 use hex;
 use rstest::rstest;
-use starknet_api::core::{ClassHash, Nonce};
-use starknet_api::hash::HashOutput;
+use starknet_api::core::{ClassHash, GlobalRoot, Nonce, GLOBAL_STATE_VERSION};
+use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     BinaryData,
     EdgeData,
@@ -9,12 +9,25 @@ use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     NodeData,
     PathToBottom,
 };
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::TreeHashFunction;
 use starknet_types_core::felt::Felt;
-use starknet_types_core::hash::Pedersen;
+use starknet_types_core::hash::{Blake2Felt252, Pedersen};
 
-use crate::block_committer::input::StarknetStorageValue;
-use crate::hash_function::hash::{TreeHashFunctionImpl, CONTRACT_CLASS_LEAF_V0};
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
+use crate::db::index_db::leaves::{
+    IndexLayoutCompiledClassHash,
+    IndexLayoutContractState,
+    IndexLayoutStarknetStorageValue,
+};
+use crate::hash_function::hash::{
+    low_251_bits,
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+    CONTRACT_CLASS_LEAF_V0,
+    CONTRACT_STATE_HASH_VERSION,
+};
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
@@ -136,5 +149,155 @@ fn test_constant_contract_class_leaf_v0() {
     assert_eq!(
         hex::decode(CONTRACT_CLASS_LEAF_V0.to_hex_string().trim_start_matches("0x")).unwrap(),
         b"CONTRACT_CLASS_LEAF_V0".as_slice()
+    );
+}
+
+fn blake(left: Felt, right: Felt) -> Felt {
+    use starknet_types_core::hash::StarkHash;
+
+    Blake2Felt252::hash(&left, &right)
+}
+
+#[test]
+fn test_blake2s_tree_hash_function_leaves() {
+    let (class_hash, storage_root, nonce) = (Felt::from(0x11_u8), Felt::from(0x22_u8), Felt::THREE);
+    let contract_state = ContractState {
+        class_hash: ClassHash(class_hash),
+        storage_root_hash: HashOutput(storage_root),
+        nonce: Nonce(nonce),
+    };
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&contract_state).0,
+        blake(blake(blake(class_hash, storage_root), nonce), CONTRACT_STATE_HASH_VERSION)
+    );
+
+    let compiled_class_hash = Felt::from(0x33_u8);
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&CompiledClassHash(compiled_class_hash)).0,
+        blake(CONTRACT_CLASS_LEAF_V0, compiled_class_hash)
+    );
+
+    let storage_value = Felt::from(0xDEAFBEEF_u32);
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&StarknetStorageValue(storage_value)).0,
+        storage_value
+    );
+}
+
+/// A leaf has the same hash in both storage layouts.
+#[test]
+fn test_blake2s_index_layout_leaves() {
+    let contract_state = ContractState {
+        class_hash: ClassHash(Felt::from(0x11_u8)),
+        storage_root_hash: HashOutput(Felt::from(0x22_u8)),
+        nonce: Nonce(Felt::THREE),
+    };
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutContractState(
+            contract_state.clone()
+        )),
+        Blake2sTreeHashFunction::compute_leaf_hash(&contract_state)
+    );
+
+    let compiled_class_hash = CompiledClassHash(Felt::from(0x33_u8));
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutCompiledClassHash(
+            compiled_class_hash
+        )),
+        Blake2sTreeHashFunction::compute_leaf_hash(&compiled_class_hash)
+    );
+
+    let storage_value = StarknetStorageValue(Felt::from(0xDEAFBEEF_u32));
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutStarknetStorageValue(storage_value)),
+        Blake2sTreeHashFunction::compute_leaf_hash(&storage_value)
+    );
+}
+
+/// The inner nodes of every trie are hashed with Blake2s.
+#[test]
+fn test_blake2s_tree_hash_function_inner_nodes() {
+    let (left, right) = (Felt::from(0x1234_u16), Felt::from(0xABCD_u16));
+    let binary_data = BinaryData { left_data: HashOutput(left), right_data: HashOutput(right) };
+    assert_eq!(
+        <Blake2sTreeHashFunction as TreeHashFunction<ContractState>>::compute_node_hash(
+            &NodeData::Binary(binary_data.clone())
+        ),
+        HashOutput(blake(left, right))
+    );
+    assert_eq!(
+        <Blake2sTreeHashFunction as TreeHashFunction<CompiledClassHash>>::compute_node_hash(
+            &NodeData::Binary(binary_data)
+        ),
+        HashOutput(blake(left, right))
+    );
+
+    let (bottom, path, length) = (Felt::from(0xBE_u8), 0xA0BEE_u128, 0xBB_u8);
+    let path_to_bottom =
+        PathToBottom::new(path.into(), EdgePathLength::new(length).unwrap()).unwrap();
+    let edge_hash =
+        <Blake2sTreeHashFunction as TreeHashFunction<StarknetStorageValue>>::compute_node_hash(
+            &NodeData::Edge(EdgeData { bottom_data: HashOutput(bottom), path_to_bottom }),
+        );
+    assert_eq!(edge_hash.0, blake(bottom, Felt::from(path)) + Felt::from(length));
+}
+
+#[test]
+fn test_global_root_per_hash_function() {
+    use starknet_types_core::hash::StarkHash;
+
+    let state_roots = StateRoots {
+        contracts_trie_root_hash: HashOutput(Felt::from(0x77_u8)),
+        classes_trie_root_hash: HashOutput(Felt::from(0x99_u8)),
+    };
+    assert_eq!(TreeHashFunctionImpl::global_root(&state_roots), state_roots.global_root());
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&state_roots).0,
+        Blake2Felt252::hash_array(&[
+            GLOBAL_STATE_VERSION,
+            state_roots.contracts_trie_root_hash.0,
+            state_roots.classes_trie_root_hash.0,
+        ])
+    );
+    // The expected root comes from an independent implementation.
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&state_roots).0,
+        Felt::from_hex_unchecked(
+            "0x5b9ac74ee76c5047a871c6eca9873ef4464b19fae0be9f8ebc54c7bffec24c8"
+        )
+    );
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&StateRoots::EMPTY),
+        GlobalRoot::ROOT_OF_EMPTY_STATE
+    );
+}
+
+#[test]
+fn test_low_251_bits() {
+    let leaf_index_bound = Felt::TWO.pow(251_u8);
+    assert_eq!(low_251_bits(leaf_index_bound - Felt::ONE), leaf_index_bound - Felt::ONE);
+    assert_eq!(low_251_bits(leaf_index_bound + Felt::THREE), Felt::THREE);
+    assert_eq!(low_251_bits(Felt::MAX), Felt::MAX - leaf_index_bound);
+}
+
+#[rstest]
+// The expected Blake2s leaf indices come from an independent implementation.
+#[case::key_below_2_pow_63(
+    Felt::from(7_u8),
+    "0x4b2400956127ec82b8b4f6aca24db39d6e63aa569c8a4dddcaac8d88c14e848"
+)]
+#[case::key_above_2_pow_63(
+    Felt::TWO.pow(200_u8) + Felt::from(7_u8),
+    "0x705e203d611f7d0ce542b207460d9ef60bf5e8d25f410d7bcb08b14fc705e94"
+)]
+fn test_storage_leaf_index_per_hash_function(#[case] key: Felt, #[case] blake2s_leaf_index: &str) {
+    let storage_key = StarknetStorageKey::try_from(key).unwrap();
+    assert_eq!(
+        TreeHashFunctionImpl::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&key)
+    );
+    assert_eq!(
+        Blake2sTreeHashFunction::storage_leaf_index(&storage_key),
+        NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(blake2s_leaf_index))
     );
 }

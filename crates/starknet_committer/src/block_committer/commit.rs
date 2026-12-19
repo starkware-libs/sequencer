@@ -23,13 +23,13 @@ use crate::block_committer::measurements_util::{
     MeasurementsTrait,
 };
 use crate::db::forest_trait::forest_trait_witnesses::ForestStorageWithWitnesses;
-use crate::db::forest_trait::{ForestReader, ForestWriter};
+use crate::db::forest_trait::{ForestHasher, ForestReader, ForestWriter};
 use crate::forest::deleted_nodes::{find_deleted_nodes, DeletedNodes};
 use crate::forest::filled_forest::FilledForest;
 use crate::forest::forest_errors::ForestError;
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
 use crate::forest::updated_skeleton_forest::UpdatedSkeletonForest;
-use crate::hash_function::hash::TreeHashFunctionImpl;
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::tree::SortedLeavesRequest;
 use crate::patricia_merkle_tree::types::{
@@ -40,12 +40,16 @@ use crate::patricia_merkle_tree::types::{
 
 pub type BlockCommitmentResult<T> = Result<T, BlockCommitmentError>;
 
-pub async fn commit_block<Reader: ForestReader + Send, M: MeasurementsTrait + Send>(
+pub async fn commit_block<
+    Reader: ForestReader + ForestHasher + Send,
+    M: MeasurementsTrait + Send,
+>(
     input: Input<Reader::InitialReadContext>,
     trie_reader: &mut Reader,
     measurements: &mut M,
 ) -> BlockCommitmentResult<(FilledForest, DeletedNodes)> {
-    let mut modified_indices: ForestModifiedIndices = (&input.state_diff).into();
+    let mut modified_indices =
+        ForestModifiedIndices::new::<Reader::HashFunction>(&input.state_diff);
     let n_contracts_trie_modifications = modified_indices.n_contracts_trie_modifications();
     let forest_sorted_indices = modified_indices.as_sorted_indices();
 
@@ -60,7 +64,7 @@ pub async fn commit_block<Reader: ForestReader + Send, M: MeasurementsTrait + Se
     .await?;
 
     // Phase 2 - compute the new forest.
-    commit_block_compute_phase(
+    commit_block_compute_phase::<Reader::HashFunction, _>(
         read_output,
         &input.state_diff.address_to_class_hash,
         &input.state_diff.address_to_nonce,
@@ -105,7 +109,8 @@ where
         .await
         .map_err(|e| BlockCommitmentError::from(ForestError::from(e)))?;
 
-    let mut modified_indices: ForestModifiedIndices = (&input.state_diff).into();
+    let mut modified_indices =
+        ForestModifiedIndices::new::<Storage::HashFunction>(&input.state_diff);
     let n_contracts_trie_modifications = modified_indices.n_contracts_trie_modifications();
     let forest_sorted_indices = modified_indices.as_sorted_indices();
 
@@ -140,7 +145,7 @@ where
     };
     let ((fetch_result, fetch_duration_seconds), compute_result) = tokio::join!(
         fetch_witnesses_first_pass,
-        commit_block_compute_phase(
+        commit_block_compute_phase::<Storage::HashFunction, _>(
             read_output,
             &input.state_diff.address_to_class_hash,
             &input.state_diff.address_to_nonce,
@@ -198,7 +203,7 @@ where
         &patricia_proofs,
     );
 
-    let global_root = post_roots.global_root();
+    let global_root = Storage::HashFunction::global_root(&post_roots);
     Ok(CommitBlockWithWitnessesOutput {
         filled_forest,
         deleted_nodes,
@@ -233,10 +238,10 @@ impl ForestModifiedIndices {
     }
 }
 
-impl From<&StateDiff> for ForestModifiedIndices {
-    fn from(state_diff: &StateDiff) -> Self {
+impl ForestModifiedIndices {
+    fn new<TH: ForestHashFunction>(state_diff: &StateDiff) -> Self {
         let (storage_tries_indices, contracts_trie_indices, classes_trie_indices) =
-            get_all_modified_indices(state_diff);
+            get_all_modified_indices::<TH>(state_diff);
         Self { storage_tries_indices, contracts_trie_indices, classes_trie_indices }
     }
 }
@@ -252,7 +257,7 @@ pub struct CommitReadPhaseOutput<'a> {
 /// Read phase of `commit_block`: loads the original forest skeleton from storage.
 pub async fn commit_block_read_phase<
     'a,
-    Reader: ForestReader + Send,
+    Reader: ForestReader + ForestHasher + Send,
     M: MeasurementsTrait + Send,
 >(
     input: &Input<Reader::InitialReadContext>,
@@ -261,7 +266,7 @@ pub async fn commit_block_read_phase<
     trie_reader: &mut Reader,
     measurements: &mut M,
 ) -> BlockCommitmentResult<CommitReadPhaseOutput<'a>> {
-    let actual_storage_updates = input.state_diff.actual_storage_updates();
+    let actual_storage_updates = input.state_diff.actual_storage_updates::<Reader::HashFunction>();
     let actual_classes_updates = input.state_diff.actual_classes_updates();
     // Record the number of modifications.
     measure_number_of_modifications(
@@ -330,13 +335,13 @@ async fn read_original_forest<'a, Reader: ForestReader + Send, M: MeasurementsTr
 /// Compute phase of `commit_block`: derives the updated forest topology, the new hashes, and
 /// the nodes deleted by the state diff. Does not touch storage and may run in parallel with
 /// storage-bound work.
-pub async fn commit_block_compute_phase<M: MeasurementsTrait + Send>(
+pub async fn commit_block_compute_phase<TH: ForestHashFunction, M: MeasurementsTrait + Send>(
     read_output: CommitReadPhaseOutput<'_>,
     address_to_class_hash: &HashMap<ContractAddress, ClassHash>,
     address_to_nonce: &HashMap<ContractAddress, Nonce>,
     measurements: &mut M,
 ) -> BlockCommitmentResult<(FilledForest, DeletedNodes)> {
-    compute_updated_forest(
+    compute_updated_forest::<TH, _>(
         read_output.original_forest,
         read_output.original_contracts_trie_leaves,
         read_output.actual_storage_updates,
@@ -349,7 +354,7 @@ pub async fn commit_block_compute_phase<M: MeasurementsTrait + Send>(
 }
 
 /// Computes the updated forest topology, its new hashes, and the nodes deleted by the state diff.
-async fn compute_updated_forest<M: MeasurementsTrait + Send>(
+async fn compute_updated_forest<TH: ForestHashFunction, M: MeasurementsTrait + Send>(
     original_forest: OriginalSkeletonForest<'_>,
     original_contracts_trie_leaves: HashMap<NodeIndex, ContractState>,
     actual_storage_updates: HashMap<ContractAddress, LeafModifications<StarknetStorageValue>>,
@@ -381,7 +386,7 @@ async fn compute_updated_forest<M: MeasurementsTrait + Send>(
     );
 
     // Compute the new hashes.
-    let filled_forest = FilledForest::create::<TreeHashFunctionImpl>(
+    let filled_forest = FilledForest::create::<TH>(
         updated_forest,
         actual_storage_updates,
         actual_classes_updates,
@@ -429,7 +434,7 @@ type ContractsTrieIndices = Vec<NodeIndex>;
 type ClassesTrieIndices = Vec<NodeIndex>;
 
 /// Returns all modified indices in the given state diff.
-pub(crate) fn get_all_modified_indices(
+pub(crate) fn get_all_modified_indices<TH: ForestHashFunction>(
     state_diff: &StateDiff,
 ) -> (StorageTriesIndices, ContractsTrieIndices, ClassesTrieIndices) {
     let accessed_addresses = state_diff.accessed_addresses();
@@ -446,7 +451,7 @@ pub(crate) fn get_all_modified_indices(
         .iter()
         .map(|address| {
             let indices: Vec<NodeIndex> = match state_diff.storage_updates.get(address) {
-                Some(updates) => updates.keys().map(NodeIndex::from).collect(),
+                Some(updates) => updates.keys().map(TH::storage_leaf_index).collect(),
                 None => Vec::new(),
             };
             (**address, indices)

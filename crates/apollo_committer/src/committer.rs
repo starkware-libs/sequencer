@@ -3,7 +3,12 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use apollo_committer_config::config::{ApolloStorage, CommitterConfig};
+use apollo_committer_config::config::{
+    ApolloCommitterConfig,
+    ApolloStorage,
+    CommitterConfig,
+    TreeHashFunctionType,
+};
 use apollo_committer_types::committer_types::{
     CommitBlockRequest,
     CommitBlockResponse,
@@ -14,13 +19,18 @@ use apollo_committer_types::committer_types::{
     RevertBlockRequest,
     RevertBlockResponse,
 };
+use apollo_committer_types::communication::{CommitterRequest, CommitterResponse};
 use apollo_committer_types::errors::{CommitterError, CommitterResult};
-use apollo_infra::component_definitions::{default_component_start_fn, ComponentStarter};
+use apollo_infra::component_definitions::{
+    default_component_start_fn,
+    ComponentRequestHandler,
+    ComponentStarter,
+};
 use async_trait::async_trait;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
 use starknet_api::core::{GlobalRoot, StateDiffCommitment};
-use starknet_api::hash::PoseidonHash;
+use starknet_api::hash::{PoseidonHash, StateRoots};
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::block_committer::commit::{
     commit_block,
@@ -42,6 +52,7 @@ use starknet_committer::db::forest_trait::forest_trait_witnesses::{
     ForestStorageWithWitnesses,
 };
 use starknet_committer::db::forest_trait::{
+    tree_hash_function_metadata,
     EmptyInitialReadContext,
     ForestMetadataType,
     ForestStorageWithEmptyReadContext,
@@ -56,6 +67,11 @@ use starknet_committer::db::serde_db_utils::{
 };
 use starknet_committer::forest::deleted_nodes::DeletedNodes;
 use starknet_committer::forest::filled_forest::FilledForest;
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::tree::LeavesRequest;
 use starknet_patricia_storage::errors::SerializationError;
 use starknet_patricia_storage::map_storage::CachedStorage;
@@ -87,9 +103,40 @@ use crate::metrics::{
 #[path = "committer_test.rs"]
 mod committer_test;
 
-pub type ApolloCommitterDb = IndexDb<ApolloStorage>;
+pub type ApolloCommitterDb<H = TreeHashFunctionImpl> = IndexDb<ApolloStorage, H>;
 
-pub type ApolloCommitter = Committer<ApolloStorage, ApolloCommitterDb>;
+pub enum ApolloCommitter {
+    PedersenPoseidon(Committer<ApolloStorage, ApolloCommitterDb>),
+    Blake2s(Committer<ApolloStorage, ApolloCommitterDb<Blake2sTreeHashFunction>>),
+}
+
+impl ApolloCommitter {
+    pub async fn new(config: ApolloCommitterConfig) -> Self {
+        match config.tree_hash_function {
+            TreeHashFunctionType::PedersenPoseidon => {
+                Self::PedersenPoseidon(Committer::new(config).await)
+            }
+            TreeHashFunctionType::Blake2s => Self::Blake2s(Committer::new(config).await),
+        }
+    }
+
+    fn offset(&self) -> BlockNumber {
+        match self {
+            Self::PedersenPoseidon(committer) => committer.offset,
+            Self::Blake2s(committer) => committer.offset,
+        }
+    }
+}
+
+#[async_trait]
+impl ComponentRequestHandler<CommitterRequest, CommitterResponse> for ApolloCommitter {
+    async fn handle_request(&mut self, request: CommitterRequest) -> CommitterResponse {
+        match self {
+            Self::PedersenPoseidon(committer) => committer.handle_request(request).await,
+            Self::Blake2s(committer) => committer.handle_request(request).await,
+        }
+    }
+}
 
 pub trait StorageConstructor: Storage {
     fn create_storage(db_path: PathBuf, storage_config: Self::Config) -> Self;
@@ -176,8 +223,47 @@ where
         )
         .await
         .unwrap_or_default();
-        info!("Initializing committer with offset: {offset}");
+        Self::verify_or_record_tree_hash_function(&mut forest_storage).await;
+        info!(
+            "Initializing committer with offset: {offset}, tree hash function: {}",
+            ForestDB::HashFunction::NAME
+        );
         Self { forest_storage, config, offset, commitment_infos_range_lower_bound: BlockNumber(0) }
+    }
+
+    /// Records the hash function in a storage with no record and no tries. Panics on a mismatch.
+    pub async fn verify_or_record_tree_hash_function(forest_storage: &mut ForestDB) {
+        let tree_hash_function = ForestDB::HashFunction::NAME;
+        let stored_tree_hash_function = forest_storage
+            .read_metadata(ForestMetadataType::TreeHashFunction)
+            .await
+            .expect("Failed to read the tree hash function from the committer storage")
+            .map(|DbValue(name)| {
+                String::from_utf8(name).expect("The stored tree hash function is not UTF-8")
+            });
+        let state_roots = forest_storage
+            .read_roots(ForestDB::InitialReadContext::create_empty())
+            .await
+            .expect("Failed to read the roots of the committer storage");
+        let stored_tree_hash_function = match stored_tree_hash_function {
+            Some(stored_tree_hash_function) => stored_tree_hash_function,
+            None if state_roots == StateRoots::EMPTY => {
+                forest_storage
+                    .try_write_metadata(HashMap::from([tree_hash_function_metadata::<
+                        ForestDB::HashFunction,
+                    >()]))
+                    .await
+                    .expect("Failed to write the tree hash function to the committer storage");
+                return;
+            }
+            // Written before the hash functions were recorded.
+            None => TreeHashFunctionImpl::NAME.to_string(),
+        };
+        assert_eq!(
+            stored_tree_hash_function, tree_hash_function,
+            "The tree hash function of the committer storage is {stored_tree_hash_function}, but \
+             the committer is configured with {tree_hash_function}."
+        );
     }
 
     fn update_offset(&mut self, offset: BlockNumber) {
@@ -534,7 +620,7 @@ where
             commit_block(input, &mut self.forest_storage, measurements)
                 .await
                 .map_err(|err| self.map_internal_error(err))?;
-        let global_root = filled_forest.state_roots().global_root();
+        let global_root = ForestDB::HashFunction::global_root(&filled_forest.state_roots());
         Ok(CommitStateDiffOutput { filled_forest, global_root, deleted_nodes })
     }
 
@@ -561,7 +647,7 @@ where
             accessed_keys,
         }: ReadPathsAndCommitBlockRequest,
     ) -> CommitterResult<ReadPathsAndCommitBlockResponse> {
-        let mut leaves_request = LeavesRequest::from(&accessed_keys);
+        let mut leaves_request = LeavesRequest::new::<ForestDB::HashFunction>(&accessed_keys);
         info!(
             "read_paths_and_commit_block: height {height}, accessed keys len {}, state diff len {}",
             leaves_request.total_leaf_count(),
@@ -720,7 +806,7 @@ where
 impl ComponentStarter for ApolloCommitter {
     async fn start(&mut self) {
         default_component_start_fn::<Self>().await;
-        register_metrics(self.offset);
+        register_metrics(self.offset());
     }
 }
 

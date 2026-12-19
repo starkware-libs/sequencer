@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use apollo_committer_config::config::TreeHashFunctionType;
 use apollo_storage::state::StateStorageWriter;
 use apollo_storage::test_utils::get_test_storage;
 use apollo_storage::StorageReader;
@@ -17,13 +18,22 @@ use starknet_api::{
     patricia_key,
     storage_key,
 };
+use starknet_committer::block_committer::commit::commit_block;
 use starknet_committer::block_committer::input::{
+    Input,
+    ReaderConfig,
     StarknetStorageKey,
     StarknetStorageValue,
     StateDiff,
 };
-use starknet_committer::db::forest_trait::StorageInitializer;
-use starknet_committer::db::index_db::IndexDb;
+use starknet_committer::block_committer::measurements_util::NoMeasurements;
+use starknet_committer::db::forest_trait::{EmptyInitialReadContext, StorageInitializer};
+use starknet_committer::db::index_db::{IndexDb, IndexDbReadContext};
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::types::CompiledClassHash as CommitterCompiledClassHash;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
@@ -32,6 +42,7 @@ use tokio::sync::Mutex;
 
 use super::{
     compute_actual_end,
+    parse_tree_hash_function,
     process_request,
     shrink_to_actual_end,
     CommitState,
@@ -416,4 +427,60 @@ async fn test_process_request_aligned_subtree_batching() {
     // The final root must match a single-scan run over all entries.
     let (state_roots_single, _) = run_process_request_for_class_hashes(diff, 100).await;
     assert_eq!(final_state.state_roots, state_roots_single);
+}
+
+/// Snap sync of a storage trie in batches of one leaf reaches the roots of one Blake2s commit.
+#[tokio::test]
+async fn test_process_request_blake2s_storage_trie() {
+    let contract = contract_address!(1_u64);
+    let diff = ThinStateDiff {
+        storage_diffs: IndexMap::from([(
+            contract,
+            BLOCK_0_ENTRIES
+                .into_iter()
+                .map(|(key, value)| (storage_key!(key), Felt::from(value)))
+                .collect(),
+        )]),
+        ..Default::default()
+    };
+    let (reader, _temp_dir) = create_storage_with_state_diffs(vec![(BlockNumber(0), diff.clone())]);
+    let commit_state = Arc::new(Mutex::new(CommitState {
+        committer_db: IndexDb::<_, Blake2sTreeHashFunction>::new(MapStorage::default()),
+        state_roots: StateRoots::EMPTY,
+        num_commits: 0,
+    }));
+    process_request(
+        Arc::new(reader),
+        TreeRequest::<StorageKey>::initial_request(contract),
+        BlockNumber(0),
+        1,
+        Arc::clone(&commit_state),
+    )
+    .await
+    .unwrap();
+
+    let mut single_commit_db = IndexDb::<_, Blake2sTreeHashFunction>::new(MapStorage::default());
+    let input = Input {
+        state_diff: diff.into(),
+        initial_read_context: IndexDbReadContext::create_empty(),
+        config: ReaderConfig::default(),
+    };
+    let (filled_forest, _deleted_nodes) =
+        commit_block(input, &mut single_commit_db, &mut NoMeasurements).await.unwrap();
+    let snap_sync_state = commit_state.lock().await;
+    assert!(snap_sync_state.num_commits > 1);
+    assert_eq!(snap_sync_state.state_roots, filled_forest.state_roots());
+}
+
+#[test]
+fn test_parse_tree_hash_function() {
+    assert_eq!(
+        parse_tree_hash_function(Blake2sTreeHashFunction::NAME).unwrap(),
+        TreeHashFunctionType::Blake2s
+    );
+    assert_eq!(
+        parse_tree_hash_function(TreeHashFunctionImpl::NAME).unwrap(),
+        TreeHashFunctionType::default()
+    );
+    assert!(parse_tree_hash_function("keccak").is_err());
 }

@@ -16,7 +16,11 @@ use crate::block_committer::input::{
 use crate::forest::forest_errors::{ForestError, ForestResult};
 use crate::forest::updated_skeleton_forest::UpdatedSkeletonForest;
 use crate::hash_function::hash::ForestHashFunction;
-use crate::patricia_merkle_tree::leaf::leaf_impl::{ContractState, ContractStateInput};
+use crate::patricia_merkle_tree::leaf::leaf_impl::{
+    create_storage_trie,
+    ContractState,
+    ContractStateInput,
+};
 use crate::patricia_merkle_tree::types::{
     ClassesTrie,
     CompiledClassHash,
@@ -48,7 +52,7 @@ impl FilledForest {
 
     /// Creates a filled forest. Assumes the storage updates and the updated skeletons of the
     /// storage tries include all modified contracts, including those with unmodified storage.
-    pub(crate) async fn create<TH: ForestHashFunction + 'static>(
+    pub(crate) async fn create<TH: ForestHashFunction>(
         updated_forest: UpdatedSkeletonForest,
         storage_updates: HashMap<ContractAddress, LeafModifications<StarknetStorageValue>>,
         classes_updates: LeafModifications<CompiledClassHash>,
@@ -63,7 +67,7 @@ impl FilledForest {
 
         let contracts_trie_task = tokio::task::spawn(ContractsTrie::create::<TH>(
             updated_forest.contracts_trie,
-            FilledForest::get_contracts_trie_leaf_input(
+            FilledForest::get_contracts_trie_leaf_input::<TH>(
                 original_contracts_trie_leaves,
                 storage_updates,
                 updated_forest.storage_tries,
@@ -104,7 +108,7 @@ impl FilledForest {
         })
     }
 
-    fn get_contracts_trie_leaf_input(
+    fn get_contracts_trie_leaf_input<TH: ForestHashFunction>(
         original_contracts_trie_leaves: &HashMap<NodeIndex, ContractState>,
         contract_address_to_storage_updates: HashMap<
             ContractAddress,
@@ -145,6 +149,7 @@ impl FilledForest {
                         .remove(&contract_address)
                         .ok_or(ForestError::MissingUpdatedSkeleton(contract_address))?,
                     storage_updates,
+                    create_storage_trie: create_storage_trie::<TH>,
                 },
             );
         }

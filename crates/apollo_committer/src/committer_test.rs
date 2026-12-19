@@ -1,7 +1,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use apollo_committer_config::config::{CommitmentInfosPruningConfig, CommitterConfig};
+use apollo_committer_config::config::{
+    ApolloCommitterConfig,
+    CommitmentInfosPruningConfig,
+    CommitterConfig,
+    TreeHashFunctionType,
+};
 use apollo_committer_types::committer_types::{
     CommitBlockRequest,
     RevertBlockRequest,
@@ -13,16 +18,25 @@ use indexmap::indexmap;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
-use starknet_api::core::{ClassHash, CompiledClassHash, StateDiffCommitment};
-use starknet_api::hash::PoseidonHash;
+use starknet_api::core::{ClassHash, CompiledClassHash, GlobalRoot, StateDiffCommitment};
+use starknet_api::hash::{PoseidonHash, StarkHash};
 use starknet_api::state::ThinStateDiff;
-use starknet_committer::db::forest_trait::ForestMetadataType;
-use starknet_committer::db::index_db::db::IndexDb;
+use starknet_committer::db::forest_trait::{
+    ForestMetadata,
+    ForestMetadataType,
+    StorageInitializer,
+};
+use starknet_committer::db::index_db::db::{IndexDb, IndexLayoutHasher};
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_patricia_storage::map_storage::MapStorage;
 use tracing_test::traced_test;
 
 use super::Committer;
-use crate::committer::StorageConstructor;
+use crate::committer::{ApolloCommitter, StorageConstructor};
 use crate::metrics::{
     register_metrics,
     COMMITTER_BLOCK_COMMIT_LATENCY,
@@ -33,7 +47,11 @@ use crate::metrics::{
 mod request_paths_and_commit_block_tests;
 
 pub type ApolloTestStorage = MapStorage;
-pub type ApolloTestCommitter = Committer<ApolloTestStorage, IndexDb<ApolloTestStorage>>;
+pub type ApolloTestCommitter<H = TreeHashFunctionImpl> =
+    Committer<ApolloTestStorage, IndexDb<ApolloTestStorage, H>>;
+
+pub trait TestHashFunction: ForestHashFunction + IndexLayoutHasher {}
+impl<H: ForestHashFunction + IndexLayoutHasher> TestHashFunction for H {}
 
 impl StorageConstructor for ApolloTestStorage {
     fn create_storage(_db_path: PathBuf, _storage_config: Self::Config) -> Self {
@@ -42,7 +60,99 @@ impl StorageConstructor for ApolloTestStorage {
 }
 
 async fn new_test_committer() -> ApolloTestCommitter {
+    new_test_committer_of_hash_function().await
+}
+
+async fn new_test_committer_of_hash_function<H: TestHashFunction>() -> ApolloTestCommitter<H> {
     Committer::new(CommitterConfig { verify_state_diff_hash: false, ..Default::default() }).await
+}
+
+#[tokio::test]
+async fn apollo_committer_uses_the_configured_tree_hash_function() {
+    let db_dir = tempfile::tempdir().unwrap();
+    let config = ApolloCommitterConfig {
+        db_path: db_dir.path().to_path_buf(),
+        tree_hash_function: TreeHashFunctionType::Blake2s,
+        ..Default::default()
+    };
+    assert!(matches!(ApolloCommitter::new(config).await, ApolloCommitter::Blake2s(_)));
+
+    let db_dir = tempfile::tempdir().unwrap();
+    let config =
+        ApolloCommitterConfig { db_path: db_dir.path().to_path_buf(), ..Default::default() };
+    assert!(matches!(ApolloCommitter::new(config).await, ApolloCommitter::PedersenPoseidon(_)));
+}
+
+async fn open_storage_with_hash_function<H: TestHashFunction>(
+    storage: ApolloTestStorage,
+) -> ApolloTestStorage {
+    let mut forest_storage = IndexDb::<ApolloTestStorage, H>::new(storage);
+    ApolloTestCommitter::<H>::verify_or_record_tree_hash_function(&mut forest_storage).await;
+    forest_storage.consume_storage()
+}
+
+fn tree_hash_function_key() -> starknet_patricia_storage::storage_trait::DbKey {
+    IndexDb::<ApolloTestStorage>::metadata_key(ForestMetadataType::TreeHashFunction)
+}
+
+#[tokio::test]
+async fn new_storage_records_the_tree_hash_function() {
+    let storage =
+        open_storage_with_hash_function::<TreeHashFunctionImpl>(MapStorage::default()).await;
+    assert_eq!(storage.0[&tree_hash_function_key()].0, TreeHashFunctionImpl::NAME.as_bytes());
+
+    let committer =
+        ApolloTestCommitter::<Blake2sTreeHashFunction>::new(CommitterConfig::default()).await;
+    let storage = committer.forest_storage.consume_storage();
+    assert_eq!(storage.0[&tree_hash_function_key()].0, Blake2sTreeHashFunction::NAME.as_bytes());
+
+    // The storage can be opened again with the same hash functions.
+    open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+}
+
+/// A state diff info of zero adds no leaf: its compiled class hash is zero.
+async fn storage_with_a_block_and_no_recorded_hash_function(
+    state_diff_info: u64,
+) -> ApolloTestStorage {
+    let mut committer = new_test_committer().await;
+    let request = commit_block_request(state_diff_info, Some(state_diff_info), 0);
+    committer.commit_block(request).await.unwrap();
+    let mut storage = committer.forest_storage.consume_storage();
+    storage.0.remove(&tree_hash_function_key()).unwrap();
+    storage
+}
+
+#[tokio::test]
+#[should_panic(
+    expected = "storage is blake2s, but the committer is configured with pedersen_poseidon"
+)]
+async fn blake2s_storage_rejects_a_pedersen_poseidon_committer() {
+    let storage =
+        open_storage_with_hash_function::<Blake2sTreeHashFunction>(MapStorage::default()).await;
+    open_storage_with_hash_function::<TreeHashFunctionImpl>(storage).await;
+}
+
+#[tokio::test]
+async fn tries_with_no_recorded_hash_function_accept_a_pedersen_poseidon_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(1).await;
+    let storage = open_storage_with_hash_function::<TreeHashFunctionImpl>(storage).await;
+    assert!(!storage.0.contains_key(&tree_hash_function_key()));
+}
+
+#[tokio::test]
+#[should_panic(
+    expected = "storage is pedersen_poseidon, but the committer is configured with blake2s"
+)]
+async fn tries_with_no_recorded_hash_function_reject_a_blake2s_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(1).await;
+    open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+}
+
+#[tokio::test]
+async fn empty_tries_with_no_recorded_hash_function_accept_a_blake2s_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(0).await;
+    let storage = open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+    assert_eq!(storage.0[&tree_hash_function_key()].0, Blake2sTreeHashFunction::NAME.as_bytes());
 }
 
 /// Enables pruning with the default config, for tests that tune it.
@@ -175,6 +285,19 @@ async fn committer_offset() {
     )
     .await;
     assert_eq!(offset, Some(BlockNumber(2)));
+}
+
+/// The expected global root comes from an independent implementation.
+#[tokio::test]
+async fn commit_block_returns_the_blake2s_global_root() {
+    let mut committer = new_test_committer_of_hash_function::<Blake2sTreeHashFunction>().await;
+    let response = committer.commit_block(commit_block_request(7, Some(7), 0)).await.unwrap();
+    assert_eq!(
+        response.global_root,
+        GlobalRoot(StarkHash::from_hex_unchecked(
+            "0x199e8bd03ca57e062eb91f550a38e3b293a39a97445d2ce38a716bf0296c957"
+        ))
+    );
 }
 
 #[tokio::test]
