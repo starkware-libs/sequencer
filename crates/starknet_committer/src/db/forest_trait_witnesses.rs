@@ -10,6 +10,7 @@ use starknet_patricia_storage::storage_trait::{DbHashMap, DbValue, PatriciaStora
 
 use super::{
     EmptyInitialReadContext,
+    ForestHasher,
     ForestMetadataType,
     ForestReader,
     ForestWriterWithMetadata,
@@ -83,11 +84,14 @@ pub trait ForestWriterWithMetadataAndWitnesses: ForestWriterWithMetadata + Send 
 
 /// Forest storage with empty [`ForestReader::InitialReadContext`] plus OS-input witness read/write.
 pub trait ForestStorageWithWitnesses:
-    ForestReaderWithWitnesses + ForestWriterWithMetadataAndWitnesses + StorageInitializer
+    ForestReaderWithWitnesses + ForestWriterWithMetadataAndWitnesses + ForestHasher + StorageInitializer
 {
 }
 
 impl<T> ForestStorageWithWitnesses for T where
-    T: ForestReaderWithWitnesses + ForestWriterWithMetadataAndWitnesses + StorageInitializer
+    T: ForestReaderWithWitnesses
+        + ForestWriterWithMetadataAndWitnesses
+        + ForestHasher
+        + StorageInitializer
 {
 }
