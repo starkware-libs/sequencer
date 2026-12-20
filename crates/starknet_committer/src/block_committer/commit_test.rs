@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use blockifier::state::accessed_keys::AccessedKeys;
 use expect_test::{expect, Expect};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
@@ -9,11 +10,14 @@ use rstest_reuse::{apply, template};
 use starknet_api::core::{ClassHash, ContractAddress};
 use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::filled_tree::tree::FilledTree;
+use starknet_patricia::patricia_merkle_tree::node_data::inner_node::Preimage;
+use starknet_patricia::patricia_merkle_tree::storage_proof_verification::verify_patricia_proof;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::{Felt, NonZeroFelt};
 use starknet_types_core::hash::{Blake2Felt252, StarkHash};
 
 use crate::block_committer::commit::commit_block;
+use crate::block_committer::in_memory_commit::commit_state_diff_with_witnesses;
 use crate::block_committer::input::{
     Input,
     ReaderConfig,
@@ -34,7 +38,11 @@ use crate::db::forest_trait::{
 };
 use crate::db::index_db::{IndexDb, IndexDbReadContext};
 use crate::forest::filled_forest::FilledForest;
-use crate::hash_function::hash::{Blake2sTreeHashFunction, CONTRACT_CLASS_LEAF_V0};
+use crate::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    CONTRACT_CLASS_LEAF_V0,
+};
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
 static FIRST_CONTRACT_ADDRESS: LazyLock<ContractAddress> =
@@ -57,6 +65,28 @@ const EXPECTED_ROOTS_RANDOM_CASE: Expect = expect![[r#"
     StateRoots {
         contracts_trie_root_hash: HashOutput(
             0x10e1ce578ade4251dcb0fe04de3a3e17b73998cee1a814a5e59ba8e0bd872a6,
+        ),
+        classes_trie_root_hash: HashOutput(
+            0x0,
+        ),
+    }
+"#]];
+
+const EXPECTED_BLAKE2S_ROOTS_SIMPLE_CASE: Expect = expect![[r#"
+    StateRoots {
+        contracts_trie_root_hash: HashOutput(
+            0x6db941fa93e9d2e1e0447f76eadeaef95baa974ca8361857b23a633ea53c151,
+        ),
+        classes_trie_root_hash: HashOutput(
+            0x574400c1a83a274dae8fdabce2c8b0524649acf81d09731e5ff36b6c95766a5,
+        ),
+    }
+"#]];
+
+const EXPECTED_BLAKE2S_ROOTS_RANDOM_CASE: Expect = expect![[r#"
+    StateRoots {
+        contracts_trie_root_hash: HashOutput(
+            0x1c21a703db83a267786a2fd812d40b17bb629c7079fcdb5314759c548fcdea,
         ),
         classes_trie_root_hash: HashOutput(
             0x0,
@@ -116,6 +146,23 @@ async fn test_commit_two_consecutive_blocks_index_layout(
     .await;
 }
 
+#[rstest]
+#[case([get_first_state_diff(), get_second_state_diff()], &EXPECTED_BLAKE2S_ROOTS_SIMPLE_CASE)]
+#[case(get_random_state_diffs(), &EXPECTED_BLAKE2S_ROOTS_RANDOM_CASE)]
+#[tokio::test]
+async fn test_commit_two_consecutive_blocks_index_layout_blake2s(
+    #[case] state_diffs: [StateDiff; 2],
+    #[case] expected_roots: &Expect,
+) {
+    test_commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+        IndexDb::new,
+        IndexDbReadContext::create_empty(),
+        state_diffs,
+        expected_roots,
+    )
+    .await;
+}
+
 async fn commit_blake2s_block(state_diff: StateDiff) -> FilledForest {
     let mut db = IndexDb::<MapStorage, Blake2sTreeHashFunction>::new(MapStorage::default());
     let input = Input {
@@ -165,6 +212,25 @@ async fn test_blake2s_storage_trie_root() {
         filled_forest.storage_tries[&*FIRST_CONTRACT_ADDRESS].get_root_hash(),
         HashOutput(expected_root)
     );
+}
+
+/// A storage value of zero removes the leaf from the place of the hash of its key.
+#[tokio::test]
+async fn test_blake2s_storage_leaf_deletion() {
+    let storage_update = |value: u8| StateDiff {
+        storage_updates: HashMap::from([(
+            *FIRST_CONTRACT_ADDRESS,
+            HashMap::from([(StarknetStorageKey::from(7_u128), StarknetStorageValue(value.into()))]),
+        )]),
+        ..Default::default()
+    };
+    let roots = commit_two_consecutive_blocks::<IndexDb<MapStorage, Blake2sTreeHashFunction>>(
+        IndexDb::new,
+        IndexDbReadContext::create_empty(),
+        [storage_update(9), storage_update(0)],
+    )
+    .await;
+    assert_eq!(roots, StateRoots::EMPTY);
 }
 
 /// A commit on top of a stored forest gives the roots of one commit of both state diffs.
@@ -293,4 +359,36 @@ fn get_random_state_diffs() -> [StateDiff; 2] {
     rng = SmallRng::seed_from_u64(seed);
     let second_state_diff = generate_random_state_diff(&mut rng, N_RANDOM_STATE_UPDATES, None);
     [first_state_diff, second_state_diff]
+}
+
+#[tokio::test]
+async fn test_blake2s_witnesses_lead_to_the_leaf_of_the_storage_key() {
+    let mut index_db = IndexDb::<MapStorage, Blake2sTreeHashFunction>::new(MapStorage::default());
+    let storage_updates = (1_u8..=3)
+        .map(|i| (StarknetStorageKey(i.into()), StarknetStorageValue(Felt::from(i))))
+        .collect();
+    let state_diff = StateDiff {
+        storage_updates: HashMap::from([(*FIRST_CONTRACT_ADDRESS, storage_updates)]),
+        ..Default::default()
+    };
+    let accessed_keys = AccessedKeys {
+        storage_keys: [(*FIRST_CONTRACT_ADDRESS, 2_u8.into())].into(),
+        accessed_contracts: [*FIRST_CONTRACT_ADDRESS].into(),
+        ..Default::default()
+    };
+    let (_, infos) =
+        commit_state_diff_with_witnesses(&mut index_db, state_diff, &accessed_keys).await.unwrap();
+    let info = &infos.storage_tries_commitment_infos[&*FIRST_CONTRACT_ADDRESS];
+    let preimages = info
+        .commitment_facts
+        .iter()
+        .map(|(hash, raw_preimage)| (*hash, Preimage::try_from(raw_preimage).unwrap()))
+        .collect();
+    let leaf_index = Blake2sTreeHashFunction::storage_leaf_index(&StarknetStorageKey(2_u8.into()));
+    verify_patricia_proof::<StarknetStorageValue, Blake2sTreeHashFunction>(
+        info.updated_root,
+        &preimages,
+        &HashMap::from([(leaf_index, HashOutput(Felt::TWO))]),
+    )
+    .unwrap();
 }
