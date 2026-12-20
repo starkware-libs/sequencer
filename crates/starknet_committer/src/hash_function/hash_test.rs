@@ -1,7 +1,7 @@
 use hex;
 use rstest::rstest;
-use starknet_api::core::{ClassHash, Nonce};
-use starknet_api::hash::HashOutput;
+use starknet_api::core::{ClassHash, GlobalRoot, Nonce, GLOBAL_STATE_VERSION};
+use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     BinaryData,
     EdgeData,
@@ -21,6 +21,7 @@ use crate::db::index_db::leaves::{
 };
 use crate::hash_function::hash::{
     Blake2sTreeHashFunction,
+    ForestHashFunction,
     TreeHashFunctionImpl,
     CONTRACT_CLASS_LEAF_V0,
     CONTRACT_STATE_HASH_VERSION,
@@ -237,4 +238,34 @@ fn test_blake2s_tree_hash_function_inner_nodes() {
             &NodeData::Edge(EdgeData { bottom_data: HashOutput(bottom), path_to_bottom }),
         );
     assert_eq!(edge_hash.0, blake(bottom, Felt::from(path)) + Felt::from(length));
+}
+
+#[test]
+fn test_global_root_per_hash_function() {
+    use starknet_types_core::hash::StarkHash;
+
+    let state_roots = StateRoots {
+        contracts_trie_root_hash: HashOutput(Felt::from(0x77_u8)),
+        classes_trie_root_hash: HashOutput(Felt::from(0x99_u8)),
+    };
+    assert_eq!(TreeHashFunctionImpl::global_root(&state_roots), state_roots.global_root());
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&state_roots).0,
+        Blake2Felt252::hash_array(&[
+            GLOBAL_STATE_VERSION,
+            state_roots.contracts_trie_root_hash.0,
+            state_roots.classes_trie_root_hash.0,
+        ])
+    );
+    // The expected root comes from an independent implementation.
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&state_roots).0,
+        Felt::from_hex_unchecked(
+            "0x5b9ac74ee76c5047a871c6eca9873ef4464b19fae0be9f8ebc54c7bffec24c8"
+        )
+    );
+    assert_eq!(
+        Blake2sTreeHashFunction::global_root(&StateRoots::EMPTY),
+        GlobalRoot::ROOT_OF_EMPTY_STATE
+    );
 }
