@@ -201,17 +201,12 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFuncti
     }
 }
 
-/// A leaf of a trie of height 251 is identified by 251 bits.
-pub(crate) fn low_251_bits(felt: Felt) -> Felt {
-    let mut bytes = felt.to_bytes_be();
+/// Hash the key to get a pseudorandom leaf index.
+pub fn shuffle_key(key: StarknetStorageKey) -> NodeIndex {
+    // A leaf of a trie of height 251 is identified by 251 bits.
+    let mut bytes = Blake2Felt252::hash_single(&key.0).to_bytes_be();
     bytes[0] &= 0b111;
-    Felt::from_bytes_be(&bytes)
-}
-
-impl Blake2sTreeHashFunction {
-    pub fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
-        NodeIndex::from_leaf_felt(&low_251_bits(Blake2Felt252::hash_single(&key.0)))
-    }
+    NodeIndex::from_leaf_felt(&Felt::from_bytes_be(&bytes))
 }
 
 /// Combined trait for all specific implementations.
