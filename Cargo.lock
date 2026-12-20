@@ -1126,6 +1126,7 @@ dependencies = [
  "starknet_committer",
  "starknet_patricia",
  "starknet_patricia_storage",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-test",

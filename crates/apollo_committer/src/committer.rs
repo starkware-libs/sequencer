@@ -3,7 +3,12 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use apollo_committer_config::config::{ApolloStorage, CommitterConfig};
+use apollo_committer_config::config::{
+    ApolloCommitterConfig,
+    ApolloStorage,
+    CommitterConfig,
+    TreeHashFunctionType,
+};
 use apollo_committer_types::committer_types::{
     CommitBlockRequest,
     CommitBlockResponse,
@@ -14,8 +19,13 @@ use apollo_committer_types::committer_types::{
     RevertBlockRequest,
     RevertBlockResponse,
 };
+use apollo_committer_types::communication::{CommitterRequest, CommitterResponse};
 use apollo_committer_types::errors::{CommitterError, CommitterResult};
-use apollo_infra::component_definitions::{default_component_start_fn, ComponentStarter};
+use apollo_infra::component_definitions::{
+    default_component_start_fn,
+    ComponentRequestHandler,
+    ComponentStarter,
+};
 use async_trait::async_trait;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
@@ -57,7 +67,11 @@ use starknet_committer::db::serde_db_utils::{
 };
 use starknet_committer::forest::deleted_nodes::DeletedNodes;
 use starknet_committer::forest::filled_forest::FilledForest;
-use starknet_committer::hash_function::hash::{ForestHashFunction, TreeHashFunctionImpl};
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::tree::LeavesRequest;
 use starknet_patricia_storage::errors::SerializationError;
 use starknet_patricia_storage::map_storage::CachedStorage;
@@ -89,9 +103,40 @@ use crate::metrics::{
 #[path = "committer_test.rs"]
 mod committer_test;
 
-pub type ApolloCommitterDb = IndexDb<ApolloStorage>;
+pub type ApolloCommitterDb<H = TreeHashFunctionImpl> = IndexDb<ApolloStorage, H>;
 
-pub type ApolloCommitter = Committer<ApolloStorage, ApolloCommitterDb>;
+pub enum ApolloCommitter {
+    PedersenPoseidon(Committer<ApolloStorage, ApolloCommitterDb>),
+    Blake2s(Committer<ApolloStorage, ApolloCommitterDb<Blake2sTreeHashFunction>>),
+}
+
+impl ApolloCommitter {
+    pub async fn new(config: ApolloCommitterConfig) -> Self {
+        match config.tree_hash_function {
+            TreeHashFunctionType::PedersenPoseidon => {
+                Self::PedersenPoseidon(Committer::new(config).await)
+            }
+            TreeHashFunctionType::Blake2s => Self::Blake2s(Committer::new(config).await),
+        }
+    }
+
+    fn offset(&self) -> BlockNumber {
+        match self {
+            Self::PedersenPoseidon(committer) => committer.offset,
+            Self::Blake2s(committer) => committer.offset,
+        }
+    }
+}
+
+#[async_trait]
+impl ComponentRequestHandler<CommitterRequest, CommitterResponse> for ApolloCommitter {
+    async fn handle_request(&mut self, request: CommitterRequest) -> CommitterResponse {
+        match self {
+            Self::PedersenPoseidon(committer) => committer.handle_request(request).await,
+            Self::Blake2s(committer) => committer.handle_request(request).await,
+        }
+    }
+}
 
 pub trait StorageConstructor: Storage {
     fn create_storage(db_path: PathBuf, storage_config: Self::Config) -> Self;
@@ -761,7 +806,7 @@ where
 impl ComponentStarter for ApolloCommitter {
     async fn start(&mut self) {
         default_component_start_fn::<Self>().await;
-        register_metrics(self.offset);
+        register_metrics(self.offset());
     }
 }
 
