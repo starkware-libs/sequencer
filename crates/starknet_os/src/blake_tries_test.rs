@@ -7,7 +7,7 @@ use cairo_vm::types::relocatable::MaybeRelocatable;
 use rstest::rstest;
 use starknet_api::hash::HashOutput;
 use starknet_committer::block_committer::input::StarknetStorageKey;
-use starknet_committer::hash_function::hash::Blake2sTreeHashFunction;
+use starknet_committer::hash_function::hash::shuffle_key;
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen, StarkHash};
@@ -89,7 +89,7 @@ fn cairo_storage_key_to_leaf_index(key: Felt) -> Felt {
 fn test_storage_key_to_leaf_index(#[case] key: Felt) {
     assert_eq!(
         NodeIndex::from_leaf_felt(&cairo_storage_key_to_leaf_index(key)),
-        Blake2sTreeHashFunction::storage_leaf_index(&StarknetStorageKey::try_from(key).unwrap())
+        shuffle_key(StarknetStorageKey::try_from(key).unwrap())
     );
 }
 
