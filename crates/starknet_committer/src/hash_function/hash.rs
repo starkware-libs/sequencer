@@ -210,7 +210,6 @@ pub trait ForestHashFunction:
     TreeHashFunction<ContractState>
     + TreeHashFunction<CompiledClassHash>
     + TreeHashFunction<StarknetStorageValue>
-    + Send
     + 'static
 {
     /// Identifies the hash functions in a storage that holds a forest.
