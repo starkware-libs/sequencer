@@ -9,6 +9,29 @@ const SMALL_FELT_BOUND = 2 ** 63;
 const N_WORDS_OF_BIG_FELT = 8;
 const BIG_FELT_MARKER = 2 ** 31;
 
+// Asserts that key < 2**251 and that the given words, which the encoder wrote for the key, are its
+// canonical encoding.
+func assert_canonical_key_encoding{range_check_ptr}(key: felt, n_words: felt, encoded_key: felt*) {
+    if (n_words != N_WORDS_OF_BIG_FELT) {
+        return ();
+    }
+    // The top word, without the marker, is below 2**27. So the encoded value is below
+    // 2**251 < PRIME, which makes it the key itself and not key + k * PRIME.
+    assert [range_check_ptr] = encoded_key[0] - BIG_FELT_MARKER + (2 ** 128 - 2 ** 27);
+    let range_check_ptr = range_check_ptr + 1;
+    // A key below SMALL_FELT_BOUND must be encoded in 2 words.
+    assert_le_felt(SMALL_FELT_BOUND, key);
+    return ();
+}
+
+// Returns the low 251 bits of the given felt.
+func low_251_bits{range_check_ptr}(value: felt) -> felt {
+    alloc_locals;
+    let (high, local low) = split_felt(value);
+    let (_, high_low_123_bits) = unsigned_div_rem(value=high, div=2 ** 123);
+    return high_low_123_bits * 2 ** 128 + low;
+}
+
 // Returns the index of the leaf of the given key in a storage trie: the low 251 bits of
 // Blake2s(key).
 // Guarantees that key < 2**251, and that the hashed encoding of the key is the canonical one.
@@ -20,17 +43,7 @@ func storage_key_to_leaf_index{range_check_ptr}(key: felt) -> felt {
         packed_values_len=1, packed_values=key_ptr, unpacked_u32s=encoded_key
     );
     local n_words = encoded_key_len;
-    if (n_words == N_WORDS_OF_BIG_FELT) {
-        // The top word, without the marker, is below 2**27. So the encoded value is below
-        // 2**251 < PRIME, which makes it the key itself and not key + k * PRIME.
-        assert [range_check_ptr] = encoded_key[0] - BIG_FELT_MARKER + (2 ** 128 - 2 ** 27);
-        let range_check_ptr = range_check_ptr + 1;
-        // A key below SMALL_FELT_BOUND must be encoded in 2 words.
-        assert_le_felt(SMALL_FELT_BOUND, key);
-        tempvar range_check_ptr = range_check_ptr;
-    } else {
-        tempvar range_check_ptr = range_check_ptr;
-    }
+    assert_canonical_key_encoding(key=key, n_words=n_words, encoded_key=encoded_key);
 
     let (local blake_output: felt*) = alloc();
     blake_with_opcode(len=n_words, data=encoded_key, out=blake_output);
@@ -38,10 +51,8 @@ func storage_key_to_leaf_index{range_check_ptr}(key: felt) -> felt {
         160 + blake_output[4] * 2 ** 128 + blake_output[3] * 2 ** 96 + blake_output[2] * 2 ** 64 +
         blake_output[1] * 2 ** 32 + blake_output[0];
 
-    // Drop bit 251 of the hash (the hash is below PRIME < 2**252).
-    let (high, local low) = split_felt(hash);
-    let (_, high_low_123_bits) = unsigned_div_rem(value=high, div=2 ** 123);
-    return high_low_123_bits * 2 ** 128 + low;
+    // The hash is below PRIME < 2**252.
+    return low_251_bits(value=hash);
 }
 
 // Writes the given storage updates to `updates_by_leaf_index`, each with the leaf index of its key
