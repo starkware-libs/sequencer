@@ -1421,6 +1421,7 @@ impl Batcher {
     /// [`apollo_batcher_config::config::BatcherStaticConfig::first_block_with_partial_block_hash`]
     /// is set, and the given height is the first block with partial block hash components, we
     /// will set the parent hash of this block and verify the configured value.
+    /// Below the configured block, the hash of the parent block is the one given by sync.
     /// Assumption: we call this function only for new blocks.
     fn maybe_handle_first_block_with_partial_block_hash(
         &mut self,
@@ -1433,11 +1434,14 @@ impl Batcher {
             // No config is set, nothing to do.
             return Ok(());
         };
-        assert!(
-            height >= *block_number,
-            "Block number {height} is a new block but is older than the configured first block \
-             with partial block hash components {block_number}"
-        );
+        if height < *block_number {
+            return match height.prev() {
+                Some(parent_block_number) => self
+                    .storage_writer
+                    .set_block_hash(parent_block_number, parent_block_hash_from_sync),
+                None => Ok(()),
+            };
+        }
         if height > *block_number {
             // Config is set but given height is not the first new block - nothing to do.
             return Ok(());

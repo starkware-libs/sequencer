@@ -1625,40 +1625,42 @@ async fn add_sync_block_missing_block_header_commitments_for_new_block() {
 }
 
 #[rstest]
+#[case::first_new_block(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH, DUMMY_BLOCK_HASH)]
+#[case::below_the_first_new_block(
+    FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH.prev().unwrap(),
+    BlockHash(Felt::from_hex_unchecked("0xbadbeef"))
+)]
 #[tokio::test]
-async fn add_sync_block_for_first_new_block() {
+async fn add_sync_block_sets_the_hash_of_the_parent_block(
+    #[case] height: BlockNumber,
+    #[case] parent_hash: BlockHash,
+) {
     let mut storage_reader = MockBatcherStorageReader::new();
-    storage_reader
-        .expect_state_diff_height()
-        .returning(|| Ok(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH));
-    storage_reader
-        .expect_global_root_height()
-        .returning(|| Ok(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH));
+    storage_reader.expect_state_diff_height().returning(move || Ok(height));
+    storage_reader.expect_global_root_height().returning(move || Ok(height));
     let mut mock_dependencies = MockDependencies { storage_reader, ..Default::default() };
 
-    // Expect setting the block hash for the last old block (i.e the parent of the first new block).
     mock_dependencies
         .storage_writer
         .expect_set_block_hash()
         .times(1)
-        .with(eq(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH.prev().unwrap()), eq(DUMMY_BLOCK_HASH))
+        .with(eq(height.prev().unwrap()), eq(parent_hash))
         .returning(|_, _| Ok(()));
-    let BlockFeeMarketInfo { fee_proposal_fri, next_l2_gas_price } =
-        test_fee_market_info(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH);
+    let BlockFeeMarketInfo { fee_proposal_fri, next_l2_gas_price } = test_fee_market_info(height);
     let block_header_without_hash = BlockHeaderWithoutHash {
-        block_number: FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH,
+        block_number: height,
         starknet_version: StarknetVersion::LATEST,
-        parent_hash: DUMMY_BLOCK_HASH,
+        parent_hash,
         fee_proposal_fri,
         next_l2_gas_price,
         ..Default::default()
     };
     expect_commit_proposal_once(
         &mut mock_dependencies.storage_writer,
-        FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH,
+        height,
         ThinStateDiff::default(),
         StorageCommitmentBlockHash::Partial(PartialBlockHashComponents {
-            block_number: FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH,
+            block_number: height,
             ..Default::default()
         }),
         false,
@@ -1670,11 +1672,7 @@ async fn add_sync_block_for_first_new_block() {
         .l1_provider_client
         .expect_commit_block()
         .times(1)
-        .with(
-            eq(IndexSet::new()),
-            eq(IndexSet::new()),
-            eq(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH),
-        )
+        .with(eq(IndexSet::new()), eq(IndexSet::new()), eq(height))
         .returning(|_, _, _| Ok(()));
 
     let mut batcher = create_batcher(mock_dependencies).await;
@@ -1709,33 +1707,6 @@ async fn add_sync_block_parent_hash_mismatch() {
             block_number: FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH,
             starknet_version: StarknetVersion::LATEST,
             parent_hash: wrong_parent_hash,
-            ..Default::default()
-        },
-        block_header_commitments: Some(Default::default()),
-        ..Default::default()
-    };
-    let _ = batcher.add_sync_block(sync_block, None).await;
-}
-
-#[rstest]
-#[tokio::test]
-#[should_panic(expected = "is a new block but is older than the configured first block with \
-                           partial block hash components")]
-async fn add_sync_block_with_partial_block_hash_but_older_than_configured_first_block() {
-    let mut storage_reader = MockBatcherStorageReader::new();
-    storage_reader
-        .expect_state_diff_height()
-        .returning(|| Ok(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH.prev().unwrap()));
-    storage_reader
-        .expect_global_root_height()
-        .returning(|| Ok(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH.prev().unwrap()));
-    let mock_dependencies = MockDependencies { storage_reader, ..Default::default() };
-    let mut batcher = create_batcher(mock_dependencies).await;
-
-    let sync_block = SyncBlock {
-        block_header_without_hash: BlockHeaderWithoutHash {
-            block_number: FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH.prev().unwrap(),
-            starknet_version: StarknetVersion::LATEST,
             ..Default::default()
         },
         block_header_commitments: Some(Default::default()),
