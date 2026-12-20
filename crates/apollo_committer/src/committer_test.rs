@@ -13,8 +13,8 @@ use indexmap::indexmap;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
-use starknet_api::core::{ClassHash, CompiledClassHash, StateDiffCommitment};
-use starknet_api::hash::PoseidonHash;
+use starknet_api::core::{ClassHash, CompiledClassHash, GlobalRoot, StateDiffCommitment};
+use starknet_api::hash::{PoseidonHash, StarkHash};
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::db::forest_trait::{
     ForestMetadata,
@@ -55,6 +55,10 @@ impl StorageConstructor for ApolloTestStorage {
 }
 
 async fn new_test_committer() -> ApolloTestCommitter {
+    new_test_committer_of_hash_function().await
+}
+
+async fn new_test_committer_of_hash_function<H: TestHashFunction>() -> ApolloTestCommitter<H> {
     Committer::new(CommitterConfig { verify_state_diff_hash: false, ..Default::default() }).await
 }
 
@@ -260,6 +264,19 @@ async fn committer_offset() {
     )
     .await;
     assert_eq!(offset, Some(BlockNumber(2)));
+}
+
+/// The expected global root comes from an independent implementation.
+#[tokio::test]
+async fn commit_block_returns_the_blake2s_global_root() {
+    let mut committer = new_test_committer_of_hash_function::<Blake2sTreeHashFunction>().await;
+    let response = committer.commit_block(commit_block_request(7, Some(7), 0)).await.unwrap();
+    assert_eq!(
+        response.global_root,
+        GlobalRoot(StarkHash::from_hex_unchecked(
+            "0x199e8bd03ca57e062eb91f550a38e3b293a39a97445d2ce38a716bf0296c957"
+        ))
+    );
 }
 
 #[tokio::test]
