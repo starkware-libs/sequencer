@@ -13,13 +13,7 @@ use indexmap::indexmap;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
-use starknet_api::core::{
-    ClassHash,
-    CompiledClassHash,
-    StateDiffCommitment,
-    GLOBAL_STATE_VERSION_V0,
-    GLOBAL_STATE_VERSION_V1,
-};
+use starknet_api::core::{ClassHash, CompiledClassHash, GlobalStateVersion, StateDiffCommitment};
 use starknet_api::hash::PoseidonHash;
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::db::forest_trait::{
@@ -30,7 +24,6 @@ use starknet_committer::db::forest_trait::{
 use starknet_committer::db::index_db::db::IndexDb;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_patricia_storage::storage_trait::DbKey;
-use starknet_types_core::felt::Felt;
 use tracing_test::traced_test;
 
 use super::Committer;
@@ -59,7 +52,7 @@ async fn new_test_committer() -> ApolloTestCommitter {
 
 async fn open_storage_with_global_state_version(
     storage: ApolloTestStorage,
-    version: Felt,
+    version: GlobalStateVersion,
 ) -> ApolloTestStorage {
     let mut forest_storage = IndexDb::<ApolloTestStorage>::new(storage);
     ApolloTestCommitter::verify_or_record_global_state_version(&mut forest_storage, version).await;
@@ -76,7 +69,7 @@ async fn new_storage_records_the_global_state_version() {
     assert_eq!(storage.0[&global_state_version_key()].0, b"STARKNET_STATE_V1");
 
     // The storage can be opened again with the same version.
-    open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V1).await;
+    open_storage_with_global_state_version(storage, GlobalStateVersion::V1).await;
 }
 
 /// A state diff info of zero adds no leaf: its compiled class hash is zero.
@@ -92,7 +85,7 @@ async fn storage_with_a_block_and_no_recorded_version(state_diff_info: u64) -> A
 #[tokio::test]
 async fn tries_with_no_recorded_version_are_of_version_v0() {
     let storage = storage_with_a_block_and_no_recorded_version(1).await;
-    let storage = open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V0).await;
+    let storage = open_storage_with_global_state_version(storage, GlobalStateVersion::V0).await;
     assert!(!storage.0.contains_key(&global_state_version_key()));
 }
 
@@ -101,13 +94,13 @@ async fn tries_with_no_recorded_version_are_of_version_v0() {
                            works with STARKNET_STATE_V1")]
 async fn tries_with_no_recorded_version_reject_version_v1() {
     let storage = storage_with_a_block_and_no_recorded_version(1).await;
-    open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V1).await;
+    open_storage_with_global_state_version(storage, GlobalStateVersion::V1).await;
 }
 
 #[tokio::test]
 async fn empty_tries_with_no_recorded_version_accept_version_v1() {
     let storage = storage_with_a_block_and_no_recorded_version(0).await;
-    let storage = open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V1).await;
+    let storage = open_storage_with_global_state_version(storage, GlobalStateVersion::V1).await;
     assert_eq!(storage.0[&global_state_version_key()].0, b"STARKNET_STATE_V1");
 }
 
@@ -116,9 +109,8 @@ async fn empty_tries_with_no_recorded_version_accept_version_v1() {
                            works with STARKNET_STATE_V0")]
 async fn storage_of_another_global_state_version_is_rejected() {
     let storage =
-        open_storage_with_global_state_version(MapStorage::default(), GLOBAL_STATE_VERSION_V1)
-            .await;
-    open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V0).await;
+        open_storage_with_global_state_version(MapStorage::default(), GlobalStateVersion::V1).await;
+    open_storage_with_global_state_version(storage, GlobalStateVersion::V0).await;
 }
 
 /// Enables pruning with the default config, for tests that tune it.
