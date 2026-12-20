@@ -8,6 +8,7 @@ use rstest::rstest;
 use rstest_reuse::{apply, template};
 use starknet_api::core::{ClassHash, ContractAddress};
 use starknet_api::hash::{HashOutput, StateRoots};
+use starknet_patricia::patricia_merkle_tree::filled_tree::tree::FilledTree;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, StarkHash};
@@ -141,6 +142,26 @@ async fn test_commit_block_uses_the_hash_function_of_the_storage() {
     let leaf_hash = Blake2Felt252::hash(&CONTRACT_CLASS_LEAF_V0, &compiled_class_hash);
     let expected_root = Blake2Felt252::hash(&leaf_hash, &class_hash) + Felt::from(251_u8);
     assert_eq!(filled_forest.get_compiled_class_root_hash(), HashOutput(expected_root));
+}
+
+/// A storage trie with one leaf is an edge node from the root to the leaf.
+#[tokio::test]
+async fn test_blake2s_storage_trie_root() {
+    let (key, value) = (Felt::from(7_u8), Felt::from(9_u8));
+    let filled_forest = commit_blake2s_block(StateDiff {
+        storage_updates: HashMap::from([(
+            *FIRST_CONTRACT_ADDRESS,
+            HashMap::from([(key.try_into().unwrap(), StarknetStorageValue(value))]),
+        )]),
+        ..Default::default()
+    })
+    .await;
+
+    let expected_root = Blake2Felt252::hash(&value, &key) + Felt::from(251_u8);
+    assert_eq!(
+        filled_forest.storage_tries[&*FIRST_CONTRACT_ADDRESS].get_root_hash(),
+        HashOutput(expected_root)
+    );
 }
 
 /// A commit on top of a stored forest gives the roots of one commit of both state diffs.
