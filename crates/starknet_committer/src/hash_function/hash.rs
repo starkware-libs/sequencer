@@ -1,6 +1,7 @@
 use std::convert::AsRef;
 
-use starknet_api::hash::HashOutput;
+use starknet_api::core::{GlobalRoot, GLOBAL_STATE_VERSION};
+use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::NodeData;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::{
     HashFunction,
@@ -196,16 +197,32 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFuncti
     }
 }
 
-/// Combined trait for all specific implementations.
-pub(crate) trait ForestHashFunction:
+/// The hash functions of the whole state: of the three kinds of tries, and of the global root.
+pub trait ForestHashFunction:
     TreeHashFunction<ContractState>
     + TreeHashFunction<CompiledClassHash>
     + TreeHashFunction<StarknetStorageValue>
+    + Send
+    + 'static
 {
+    fn global_root(state_roots: &StateRoots) -> GlobalRoot;
 }
-impl<T> ForestHashFunction for T where
-    T: TreeHashFunction<ContractState>
-        + TreeHashFunction<CompiledClassHash>
-        + TreeHashFunction<StarknetStorageValue>
-{
+
+impl ForestHashFunction for TreeHashFunctionImpl {
+    fn global_root(state_roots: &StateRoots) -> GlobalRoot {
+        state_roots.global_root()
+    }
+}
+
+impl ForestHashFunction for Blake2sTreeHashFunction {
+    fn global_root(state_roots: &StateRoots) -> GlobalRoot {
+        if state_roots == &StateRoots::EMPTY {
+            return GlobalRoot::ROOT_OF_EMPTY_STATE;
+        }
+        GlobalRoot(Blake2Felt252::hash_array(&[
+            GLOBAL_STATE_VERSION,
+            state_roots.contracts_trie_root_hash.0,
+            state_roots.classes_trie_root_hash.0,
+        ]))
+    }
 }
