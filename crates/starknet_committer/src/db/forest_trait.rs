@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use starknet_api::core::ContractAddress;
+use starknet_api::core::{ContractAddress, GlobalStateVersion};
 use starknet_api::hash::StateRoots;
 use starknet_patricia::patricia_merkle_tree::filled_tree::tree::FilledTree;
 use starknet_patricia::patricia_merkle_tree::node_data::leaf::LeafModifications;
@@ -18,7 +18,6 @@ use starknet_patricia_storage::storage_trait::{
     PatriciaStorageResult,
     Storage,
 };
-use starknet_types_core::felt::Felt;
 
 use crate::block_committer::input::{InputContext, ReaderConfig, StarknetStorageValue};
 use crate::db::db_layout::DbLayout;
@@ -42,13 +41,14 @@ pub enum ForestMetadataType {
     /// BLAKE2s digest of the canonical accessed-keys set for the block.
     AccessedKeysDigest(DbBlockNumber),
     /// The global state version of the tries. A storage without it holds tries of
-    /// [`starknet_api::core::GLOBAL_STATE_VERSION_V0`].
+    /// [`GlobalStateVersion::V0`].
     GlobalStateVersion,
 }
 
 /// The value is the short string of the version.
-pub fn global_state_version_metadata(version: Felt) -> (ForestMetadataType, DbValue) {
-    let short_string = version.to_bytes_be().into_iter().skip_while(|byte| *byte == 0).collect();
+pub fn global_state_version_metadata(version: GlobalStateVersion) -> (ForestMetadataType, DbValue) {
+    let short_string =
+        version.to_felt().to_bytes_be().into_iter().skip_while(|byte| *byte == 0).collect();
     (ForestMetadataType::GlobalStateVersion, DbValue(short_string))
 }
 
