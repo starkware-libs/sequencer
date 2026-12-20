@@ -470,13 +470,24 @@ impl GlobalRoot {
     pub const ROOT_OF_EMPTY_STATE: GlobalRoot = GlobalRoot(HashOutput::ROOT_OF_EMPTY_TREE.0);
 }
 
-// Hex of 'STARKNET_STATE_V0'.
-pub const GLOBAL_STATE_VERSION_V0: Felt =
-    Felt::from_hex_unchecked("0x535441524b4e45545f53544154455f5630");
-// Hex of 'STARKNET_STATE_V1'.
-pub const GLOBAL_STATE_VERSION_V1: Felt =
-    Felt::from_hex_unchecked("0x535441524b4e45545f53544154455f5631");
-pub const GLOBAL_STATE_VERSION: Felt = GLOBAL_STATE_VERSION_V0;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GlobalStateVersion {
+    V0,
+    V1,
+}
+
+impl GlobalStateVersion {
+    pub const fn to_felt(self) -> Felt {
+        match self {
+            // Hex of 'STARKNET_STATE_V0'.
+            Self::V0 => Felt::from_hex_unchecked("0x535441524b4e45545f53544154455f5630"),
+            // Hex of 'STARKNET_STATE_V1'.
+            Self::V1 => Felt::from_hex_unchecked("0x535441524b4e45545f53544154455f5631"),
+        }
+    }
+}
+
+pub const GLOBAL_STATE_VERSION: GlobalStateVersion = GlobalStateVersion::V0;
 
 /// The commitment on the transactions in a [Block](`crate::block::Block`).
 #[derive(
