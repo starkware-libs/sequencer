@@ -73,7 +73,7 @@ async fn output_matches_direct_commit_and_holds_pre_block_values() {
     .unwrap();
 
     // The same chain committed directly through the production witness path.
-    let mut index_db = IndexDb::new(MapStorage::default());
+    let mut index_db: IndexDb<MapStorage> = IndexDb::new(MapStorage::default());
     for committed_state_diff in committed_state_diffs {
         commit_state_diff_to_index_db(&mut index_db, committed_state_diff.into()).await.unwrap();
     }

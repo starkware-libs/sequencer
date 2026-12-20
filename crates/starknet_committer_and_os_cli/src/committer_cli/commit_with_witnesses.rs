@@ -59,7 +59,7 @@ pub async fn commit_with_witnesses(
     input: CommitWithWitnessesInput,
 ) -> CommitBlockWithWitnessesResult<CommitWithWitnessesOutput> {
     let CommitWithWitnessesInput { committed_state_diffs, state_diff, accessed_keys_input } = input;
-    let mut index_db = IndexDb::new(MapStorage::default());
+    let mut index_db: IndexDb<MapStorage> = IndexDb::new(MapStorage::default());
     let mut state = StateMaps::default();
     for committed_state_diff in committed_state_diffs {
         commit_state_diff_to_index_db(&mut index_db, committed_state_diff.clone().into()).await?;

@@ -13,14 +13,16 @@ use crate::block_committer::commit::{
 use crate::block_committer::input::{Input, ReaderConfig, StateDiff};
 use crate::block_committer::measurements_util::NoMeasurements;
 use crate::db::forest_trait::ForestWriter;
+use crate::db::index_db::db::IndexLayoutHasher;
 use crate::db::index_db::{IndexDb, IndexDbReadContext};
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::tree::LeavesRequest;
 use crate::patricia_merkle_tree::types::StateCommitmentInfos;
 
 /// Commits the state diff, collects the OS-input Patricia witness paths, and returns the new state
 /// roots together with the [`StateCommitmentInfos`] needed by the OS.
-pub async fn commit_state_diff_with_witnesses(
-    index_db: &mut IndexDb<MapStorage>,
+pub async fn commit_state_diff_with_witnesses<H: ForestHashFunction + IndexLayoutHasher>(
+    index_db: &mut IndexDb<MapStorage, H>,
     state_diff: StateDiff,
     accessed_keys: &AccessedKeys,
 ) -> CommitBlockWithWitnessesResult<(StateRoots, StateCommitmentInfos)> {
@@ -29,7 +31,7 @@ pub async fn commit_state_diff_with_witnesses(
     let config = ReaderConfig::new(warn_on_trivial_modifications, build_storage_tries_concurrently);
     let input = Input { state_diff, initial_read_context: IndexDbReadContext, config };
 
-    let mut leaves_request = LeavesRequest::from(accessed_keys);
+    let mut leaves_request = LeavesRequest::new::<H>(accessed_keys);
     let sorted_leaves = leaves_request.sorted();
 
     let CommitBlockWithWitnessesOutput {
@@ -49,8 +51,8 @@ pub async fn commit_state_diff_with_witnesses(
 
 /// Commits the state diff (without collecting witnesses), persists the new forest, and returns the
 /// new state roots.
-pub async fn commit_state_diff_to_index_db(
-    index_db: &mut IndexDb<MapStorage>,
+pub async fn commit_state_diff_to_index_db<H: ForestHashFunction + IndexLayoutHasher>(
+    index_db: &mut IndexDb<MapStorage, H>,
     state_diff: StateDiff,
 ) -> CommitBlockWithWitnessesResult<StateRoots> {
     let (state_roots, _state_commitment_infos) =
