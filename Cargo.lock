@@ -1122,6 +1122,7 @@ dependencies = [
  "indexmap 2.14.0",
  "metrics",
  "metrics-exporter-prometheus",
+ "starknet-types-core",
  "starknet_api",
  "starknet_committer",
  "starknet_patricia",
