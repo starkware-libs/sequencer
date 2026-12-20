@@ -21,7 +21,7 @@ use crate::db::index_db::leaves::{
     IndexLayoutStarknetStorageValue,
 };
 use crate::hash_function::hash::{
-    low_251_bits,
+    shuffle_key,
     Blake2sTreeHashFunction,
     TreeHashFunctionImpl,
     CONTRACT_CLASS_LEAF_V0,
@@ -239,14 +239,6 @@ fn test_blake2s_tree_hash_function_inner_nodes() {
     assert_eq!(edge_hash.0, blake(bottom, Felt::from(path)) + Felt::from(length));
 }
 
-#[test]
-fn test_low_251_bits() {
-    let leaf_index_bound = Felt::TWO.pow(251_u8);
-    assert_eq!(low_251_bits(leaf_index_bound - Felt::ONE), leaf_index_bound - Felt::ONE);
-    assert_eq!(low_251_bits(leaf_index_bound + Felt::THREE), Felt::THREE);
-    assert_eq!(low_251_bits(Felt::MAX), Felt::MAX - leaf_index_bound);
-}
-
 #[rstest]
 // The expected leaf indices come from an independent implementation.
 #[case::key_below_2_pow_63(
@@ -257,14 +249,11 @@ fn test_low_251_bits() {
     Felt::TWO.pow(200_u8) + Felt::from(7_u8),
     "0x705e203d611f7d0ce542b207460d9ef60bf5e8d25f410d7bcb08b14fc705e94"
 )]
-fn test_blake2s_storage_leaf_index(#[case] key: Felt, #[case] leaf_index: &str) {
+fn test_shuffle_key(#[case] key: Felt, #[case] leaf_index: &str) {
     let storage_key = StarknetStorageKey::try_from(key).unwrap();
-    assert_ne!(
-        NodeIndex::from(&storage_key),
-        Blake2sTreeHashFunction::storage_leaf_index(&storage_key)
-    );
+    assert_ne!(NodeIndex::from(&storage_key), shuffle_key(storage_key));
     assert_eq!(
-        Blake2sTreeHashFunction::storage_leaf_index(&storage_key),
+        shuffle_key(storage_key),
         NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(leaf_index))
     );
 }
