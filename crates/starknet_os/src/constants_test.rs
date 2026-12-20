@@ -43,7 +43,10 @@ fn test_contract_class_hash_version() {
 
 #[test]
 fn test_global_state_version() {
-    assert_eq!(Const::GlobalStateVersion.fetch_from_os_program().unwrap(), GLOBAL_STATE_VERSION);
+    assert_eq!(
+        Const::GlobalStateVersion.fetch_from_os_program().unwrap(),
+        GLOBAL_STATE_VERSION.to_felt()
+    );
 }
 
 #[test]
