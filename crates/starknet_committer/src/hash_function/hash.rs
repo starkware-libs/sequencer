@@ -210,7 +210,6 @@ pub trait ForestHashFunction:
     TreeHashFunction<ContractState>
     + TreeHashFunction<CompiledClassHash>
     + TreeHashFunction<StarknetStorageValue>
-    + Send
     + 'static
 {
     fn global_root(state_roots: &StateRoots) -> GlobalRoot;
