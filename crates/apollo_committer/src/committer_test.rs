@@ -16,7 +16,11 @@ use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
 use starknet_api::core::{ClassHash, CompiledClassHash, StateDiffCommitment};
 use starknet_api::hash::PoseidonHash;
 use starknet_api::state::ThinStateDiff;
-use starknet_committer::db::forest_trait::{ForestMetadataType, StorageInitializer};
+use starknet_committer::db::forest_trait::{
+    ForestMetadata,
+    ForestMetadataType,
+    StorageInitializer,
+};
 use starknet_committer::db::index_db::db::{IndexDb, IndexLayoutHasher};
 use starknet_committer::hash_function::hash::{
     Blake2sTreeHashFunction,
@@ -62,6 +66,37 @@ async fn open_storage_with_hash_function<H: TestHashFunction>(
     forest_storage.consume_storage()
 }
 
+fn tree_hash_function_key() -> starknet_patricia_storage::storage_trait::DbKey {
+    IndexDb::<ApolloTestStorage>::metadata_key(ForestMetadataType::TreeHashFunction)
+}
+
+#[tokio::test]
+async fn new_storage_records_the_tree_hash_function() {
+    let storage =
+        open_storage_with_hash_function::<TreeHashFunctionImpl>(MapStorage::default()).await;
+    assert_eq!(storage.0[&tree_hash_function_key()].0, TreeHashFunctionImpl::NAME.as_bytes());
+
+    let committer =
+        ApolloTestCommitter::<Blake2sTreeHashFunction>::new(CommitterConfig::default()).await;
+    let storage = committer.forest_storage.consume_storage();
+    assert_eq!(storage.0[&tree_hash_function_key()].0, Blake2sTreeHashFunction::NAME.as_bytes());
+
+    // The storage can be opened again with the same hash functions.
+    open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+}
+
+/// A state diff info of zero adds no leaf: its compiled class hash is zero.
+async fn storage_with_a_block_and_no_recorded_hash_function(
+    state_diff_info: u64,
+) -> ApolloTestStorage {
+    let mut committer = new_test_committer().await;
+    let request = commit_block_request(state_diff_info, Some(state_diff_info), 0);
+    committer.commit_block(request).await.unwrap();
+    let mut storage = committer.forest_storage.consume_storage();
+    storage.0.remove(&tree_hash_function_key()).unwrap();
+    storage
+}
+
 #[tokio::test]
 #[should_panic(
     expected = "storage is blake2s, but the committer is configured with pedersen_poseidon"
@@ -70,6 +105,29 @@ async fn blake2s_storage_rejects_a_pedersen_poseidon_committer() {
     let storage =
         open_storage_with_hash_function::<Blake2sTreeHashFunction>(MapStorage::default()).await;
     open_storage_with_hash_function::<TreeHashFunctionImpl>(storage).await;
+}
+
+#[tokio::test]
+async fn tries_with_no_recorded_hash_function_accept_a_pedersen_poseidon_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(1).await;
+    let storage = open_storage_with_hash_function::<TreeHashFunctionImpl>(storage).await;
+    assert!(!storage.0.contains_key(&tree_hash_function_key()));
+}
+
+#[tokio::test]
+#[should_panic(
+    expected = "storage is pedersen_poseidon, but the committer is configured with blake2s"
+)]
+async fn tries_with_no_recorded_hash_function_reject_a_blake2s_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(1).await;
+    open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+}
+
+#[tokio::test]
+async fn empty_tries_with_no_recorded_hash_function_accept_a_blake2s_committer() {
+    let storage = storage_with_a_block_and_no_recorded_hash_function(0).await;
+    let storage = open_storage_with_hash_function::<Blake2sTreeHashFunction>(storage).await;
+    assert_eq!(storage.0[&tree_hash_function_key()].0, Blake2sTreeHashFunction::NAME.as_bytes());
 }
 
 /// Enables pruning with the default config, for tests that tune it.
