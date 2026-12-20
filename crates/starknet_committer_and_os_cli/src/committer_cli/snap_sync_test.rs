@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use apollo_committer_config::config::TreeHashFunctionType;
 use apollo_storage::state::StateStorageWriter;
 use apollo_storage::test_utils::get_test_storage;
 use apollo_storage::StorageReader;
@@ -28,7 +29,11 @@ use starknet_committer::block_committer::input::{
 use starknet_committer::block_committer::measurements_util::NoMeasurements;
 use starknet_committer::db::forest_trait::{EmptyInitialReadContext, StorageInitializer};
 use starknet_committer::db::index_db::{IndexDb, IndexDbReadContext};
-use starknet_committer::hash_function::hash::Blake2sTreeHashFunction;
+use starknet_committer::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    ForestHashFunction,
+    TreeHashFunctionImpl,
+};
 use starknet_committer::patricia_merkle_tree::types::CompiledClassHash as CommitterCompiledClassHash;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
@@ -37,6 +42,7 @@ use tokio::sync::Mutex;
 
 use super::{
     compute_actual_end,
+    parse_tree_hash_function,
     process_request,
     shrink_to_actual_end,
     CommitState,
@@ -464,4 +470,17 @@ async fn test_process_request_blake2s_storage_trie() {
     let snap_sync_state = commit_state.lock().await;
     assert!(snap_sync_state.num_commits > 1);
     assert_eq!(snap_sync_state.state_roots, filled_forest.state_roots());
+}
+
+#[test]
+fn test_parse_tree_hash_function() {
+    assert_eq!(
+        parse_tree_hash_function(Blake2sTreeHashFunction::NAME).unwrap(),
+        TreeHashFunctionType::Blake2s
+    );
+    assert_eq!(
+        parse_tree_hash_function(TreeHashFunctionImpl::NAME).unwrap(),
+        TreeHashFunctionType::default()
+    );
+    assert!(parse_tree_hash_function("keccak").is_err());
 }
