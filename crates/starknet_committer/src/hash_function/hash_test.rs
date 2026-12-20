@@ -258,12 +258,8 @@ fn test_low_251_bits() {
 )]
 fn test_blake2s_storage_leaf_index(#[case] key: Felt, #[case] leaf_index: &str) {
     let storage_key = StarknetStorageKey::try_from(key).unwrap();
-    assert_ne!(
-        NodeIndex::from(&storage_key),
-        Blake2sTreeHashFunction::storage_leaf_index(&storage_key)
-    );
     assert_eq!(
-        Blake2sTreeHashFunction::storage_leaf_index(&storage_key),
+        NodeIndex::from(&storage_key),
         NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(leaf_index))
     );
 }

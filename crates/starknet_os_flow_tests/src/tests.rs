@@ -1268,12 +1268,12 @@ async fn test_experimental_libfuncs_contract(#[values(true, false)] use_kzg_da: 
     let poseidons = test_output.get_builtin_usage(&BuiltinName::poseidon);
     if use_kzg_da {
         expect![[r#"
-            66
+            47
         "#]]
         .assert_debug_eq(&poseidons);
     } else {
         expect![[r#"
-            57
+            38
         "#]]
         .assert_debug_eq(&poseidons);
     }
@@ -1287,7 +1287,7 @@ async fn test_experimental_libfuncs_contract(#[values(true, false)] use_kzg_da: 
         .copied()
         .unwrap_or(0);
     expect![[r#"
-        560
+        716
     "#]]
     .assert_debug_eq(&blakes);
 
@@ -3140,10 +3140,9 @@ async fn test_load_bottom() {
     .await;
 
     // Run some transactions that go through the load_bottom hint.
-    let address = 12u8;
-    for (key, value) in
-        [(address, address), (address + 2, address + 2), (address + 3, address + 3), (address, 0)]
-    {
+    // The leaf indices of the keys start with the same 12 bits, followed by 0, 10 and 11.
+    let deleted_key = 122_u16;
+    for (key, value) in [(deleted_key, deleted_key), (575, 575), (73, 73), (deleted_key, 0)] {
         let (key, value) = (Felt::from(key), Felt::from(value));
         let calldata = create_calldata(test_contract_address, "set_value", &[key, value]);
         test_builder.add_funded_account_invoke(invoke_tx_args! { calldata });

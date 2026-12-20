@@ -40,10 +40,10 @@ static SECOND_CONTRACT_ADDRESS: LazyLock<ContractAddress> =
 const EXPECTED_ROOTS_SIMPLE_CASE: Expect = expect![[r#"
     StateRoots {
         contracts_trie_root_hash: HashOutput(
-            0x6a70cc05bcb982d269d9c7a66f92a5e9265c451871bc25487ca61c40e0f1829,
+            0x6db941fa93e9d2e1e0447f76eadeaef95baa974ca8361857b23a633ea53c151,
         ),
         classes_trie_root_hash: HashOutput(
-            0x7ae8007b033a1c032c6a791331f56a652833b0b25633587318276f4462c8c1c,
+            0x574400c1a83a274dae8fdabce2c8b0524649acf81d09731e5ff36b6c95766a5,
         ),
     }
 "#]];
@@ -51,7 +51,7 @@ const EXPECTED_ROOTS_SIMPLE_CASE: Expect = expect![[r#"
 const EXPECTED_ROOTS_RANDOM_CASE: Expect = expect![[r#"
     StateRoots {
         contracts_trie_root_hash: HashOutput(
-            0x10e1ce578ade4251dcb0fe04de3a3e17b73998cee1a814a5e59ba8e0bd872a6,
+            0x1c21a703db83a267786a2fd812d40b17bb629c7079fcdb5314759c548fcdea,
         ),
         classes_trie_root_hash: HashOutput(
             0x0,

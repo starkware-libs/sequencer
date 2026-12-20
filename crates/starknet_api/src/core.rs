@@ -476,7 +476,7 @@ pub const GLOBAL_STATE_VERSION_V0: Felt =
 // Hex of 'STARKNET_STATE_V1'.
 pub const GLOBAL_STATE_VERSION_V1: Felt =
     Felt::from_hex_unchecked("0x535441524b4e45545f53544154455f5631");
-pub const GLOBAL_STATE_VERSION: Felt = GLOBAL_STATE_VERSION_V0;
+pub const GLOBAL_STATE_VERSION: Felt = GLOBAL_STATE_VERSION_V1;
 
 /// The commitment on the transactions in a [Block](`crate::block::Block`).
 #[derive(

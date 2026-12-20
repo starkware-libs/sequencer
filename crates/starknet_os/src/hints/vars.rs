@@ -486,7 +486,6 @@ define_string_enum! {
         (SelectableBuiltins, "starkware.starknet.core.os.builtins.SelectableBuiltins"),
         (Sha256ProcessBlockResponsePtr, "starkware.starknet.common.new_syscalls.Sha256ProcessBlockResponse*"),
         (Sha512ProcessBlockResponsePtr, "starkware.starknet.common.new_syscalls.Sha512ProcessBlockResponse*"),
-        (SpongeHashBuiltin, "starkware.cairo.common.sponge_as_hash.SpongeHashBuiltin"),
         (StateEntry, "starkware.starknet.core.os.state.commitment.StateEntry"),
         (StorageReadPtr, "starkware.starknet.common.syscalls.StorageRead*"),
         (StorageReadRequest, "starkware.starknet.common.new_syscalls.StorageReadRequest"),
