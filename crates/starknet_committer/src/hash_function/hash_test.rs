@@ -14,6 +14,11 @@ use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen};
 
 use crate::block_committer::input::StarknetStorageValue;
+use crate::db::index_db::leaves::{
+    IndexLayoutCompiledClassHash,
+    IndexLayoutContractState,
+    IndexLayoutStarknetStorageValue,
+};
 use crate::hash_function::hash::{
     Blake2sTreeHashFunction,
     TreeHashFunctionImpl,
@@ -174,4 +179,62 @@ fn test_blake2s_tree_hash_function_leaves() {
         Blake2sTreeHashFunction::compute_leaf_hash(&StarknetStorageValue(storage_value)).0,
         storage_value
     );
+}
+
+/// A leaf has the same hash in both storage layouts.
+#[test]
+fn test_blake2s_index_layout_leaves() {
+    let contract_state = ContractState {
+        class_hash: ClassHash(Felt::from(0x11_u8)),
+        storage_root_hash: HashOutput(Felt::from(0x22_u8)),
+        nonce: Nonce(Felt::THREE),
+    };
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutContractState(
+            contract_state.clone()
+        )),
+        Blake2sTreeHashFunction::compute_leaf_hash(&contract_state)
+    );
+
+    let compiled_class_hash = CompiledClassHash(Felt::from(0x33_u8));
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutCompiledClassHash(
+            compiled_class_hash
+        )),
+        Blake2sTreeHashFunction::compute_leaf_hash(&compiled_class_hash)
+    );
+
+    let storage_value = StarknetStorageValue(Felt::from(0xDEAFBEEF_u32));
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&IndexLayoutStarknetStorageValue(storage_value)),
+        Blake2sTreeHashFunction::compute_leaf_hash(&storage_value)
+    );
+}
+
+/// The inner nodes of every trie are hashed with Blake2s.
+#[test]
+fn test_blake2s_tree_hash_function_inner_nodes() {
+    let (left, right) = (Felt::from(0x1234_u16), Felt::from(0xABCD_u16));
+    let binary_data = BinaryData { left_data: HashOutput(left), right_data: HashOutput(right) };
+    assert_eq!(
+        <Blake2sTreeHashFunction as TreeHashFunction<ContractState>>::compute_node_hash(
+            &NodeData::Binary(binary_data.clone())
+        ),
+        HashOutput(blake(left, right))
+    );
+    assert_eq!(
+        <Blake2sTreeHashFunction as TreeHashFunction<CompiledClassHash>>::compute_node_hash(
+            &NodeData::Binary(binary_data)
+        ),
+        HashOutput(blake(left, right))
+    );
+
+    let (bottom, path, length) = (Felt::from(0xBE_u8), 0xA0BEE_u128, 0xBB_u8);
+    let path_to_bottom =
+        PathToBottom::new(path.into(), EdgePathLength::new(length).unwrap()).unwrap();
+    let edge_hash =
+        <Blake2sTreeHashFunction as TreeHashFunction<StarknetStorageValue>>::compute_node_hash(
+            &NodeData::Edge(EdgeData { bottom_data: HashOutput(bottom), path_to_bottom }),
+        );
+    assert_eq!(edge_hash.0, blake(bottom, Felt::from(path)) + Felt::from(length));
 }
