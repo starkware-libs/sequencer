@@ -13,9 +13,9 @@ use crate::core::{
     ContractAddress,
     EntryPointSelector,
     GlobalRoot,
+    GlobalStateVersion,
     Nonce,
     GLOBAL_STATE_VERSION,
-    GLOBAL_STATE_VERSION_V1,
 };
 use crate::serde_utils::bytes_from_hex_str;
 use crate::transaction::fields::Calldata;
@@ -118,16 +118,15 @@ impl StateRoots {
         self.global_root_of_version(GLOBAL_STATE_VERSION)
     }
 
-    /// The hash is Poseidon before [`GLOBAL_STATE_VERSION_V1`], and Blake2s from it.
-    fn global_root_of_version(&self, version: Felt) -> GlobalRoot {
+    fn global_root_of_version(&self, version: GlobalStateVersion) -> GlobalRoot {
         if self == &Self::EMPTY {
             return GlobalRoot::ROOT_OF_EMPTY_STATE;
         }
-        let elements = [version, self.contracts_trie_root_hash.0, self.classes_trie_root_hash.0];
-        GlobalRoot(if version >= GLOBAL_STATE_VERSION_V1 {
-            Blake2Felt252::hash_array(&elements)
-        } else {
-            Poseidon::hash_array(&elements)
+        let elements =
+            [version.to_felt(), self.contracts_trie_root_hash.0, self.classes_trie_root_hash.0];
+        GlobalRoot(match version {
+            GlobalStateVersion::V0 => Poseidon::hash_array(&elements),
+            GlobalStateVersion::V1 => Blake2Felt252::hash_array(&elements),
         })
     }
 }
