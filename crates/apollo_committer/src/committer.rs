@@ -21,9 +21,9 @@ use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
 use starknet_api::core::{
     GlobalRoot,
+    GlobalStateVersion,
     StateDiffCommitment,
     GLOBAL_STATE_VERSION,
-    GLOBAL_STATE_VERSION_V0,
 };
 use starknet_api::hash::{PoseidonHash, StateRoots};
 use starknet_api::state::ThinStateDiff;
@@ -67,7 +67,6 @@ use starknet_patricia_storage::errors::SerializationError;
 use starknet_patricia_storage::map_storage::CachedStorage;
 use starknet_patricia_storage::rocksdb_storage::RocksDbStorage;
 use starknet_patricia_storage::storage_trait::{DbValue, ImmutableReadOnlyStorage, Storage};
-use starknet_types_core::felt::Felt;
 use tracing::{debug, error, info, warn};
 
 use crate::metrics::{
@@ -192,7 +191,7 @@ where
     /// Records the version in a storage with no record and no tries. Panics on a mismatch.
     pub async fn verify_or_record_global_state_version(
         forest_storage: &mut ForestDB,
-        version: Felt,
+        version: GlobalStateVersion,
     ) {
         let (metadata_type, version_value) = global_state_version_metadata(version);
         let stored_version_value = forest_storage
@@ -213,7 +212,7 @@ where
                 return;
             }
             // Written before the version was recorded.
-            None => global_state_version_metadata(GLOBAL_STATE_VERSION_V0).1,
+            None => global_state_version_metadata(GlobalStateVersion::V0).1,
         };
         assert_eq!(
             stored_version_value,
