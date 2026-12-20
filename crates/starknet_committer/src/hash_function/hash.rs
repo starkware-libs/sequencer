@@ -212,12 +212,17 @@ pub trait ForestHashFunction:
     + TreeHashFunction<StarknetStorageValue>
     + 'static
 {
+    /// Identifies the hash functions in a storage that holds a forest.
+    const NAME: &'static str;
+
     fn global_root(state_roots: &StateRoots) -> GlobalRoot;
 
     fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex;
 }
 
 impl ForestHashFunction for TreeHashFunctionImpl {
+    const NAME: &'static str = "pedersen_poseidon";
+
     fn global_root(state_roots: &StateRoots) -> GlobalRoot {
         state_roots.global_root()
     }
@@ -228,6 +233,8 @@ impl ForestHashFunction for TreeHashFunctionImpl {
 }
 
 impl ForestHashFunction for Blake2sTreeHashFunction {
+    const NAME: &'static str = "blake2s";
+
     fn global_root(state_roots: &StateRoots) -> GlobalRoot {
         if state_roots == &StateRoots::EMPTY {
             return GlobalRoot::ROOT_OF_EMPTY_STATE;
