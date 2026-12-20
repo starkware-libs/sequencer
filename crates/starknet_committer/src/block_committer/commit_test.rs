@@ -7,9 +7,10 @@ use rand::SeedableRng;
 use rstest::rstest;
 use rstest_reuse::{apply, template};
 use starknet_api::core::{ClassHash, ContractAddress};
-use starknet_api::hash::StateRoots;
+use starknet_api::hash::{HashOutput, StateRoots};
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
+use starknet_types_core::hash::{Blake2Felt252, StarkHash};
 
 use crate::block_committer::commit::commit_block;
 use crate::block_committer::input::{
@@ -25,11 +26,14 @@ use crate::db::facts_db::types::FactsDbInitialRead;
 use crate::db::facts_db::FactsDb;
 use crate::db::forest_trait::{
     EmptyInitialReadContext,
+    ForestHasher,
     ForestReader,
     ForestWriter,
     StorageInitializer,
 };
 use crate::db::index_db::{IndexDb, IndexDbReadContext};
+use crate::forest::filled_forest::FilledForest;
+use crate::hash_function::hash::{Blake2sTreeHashFunction, CONTRACT_CLASS_LEAF_V0};
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
 static FIRST_CONTRACT_ADDRESS: LazyLock<ContractAddress> =
@@ -111,7 +115,35 @@ async fn test_commit_two_consecutive_blocks_index_layout(
     .await;
 }
 
-async fn test_commit_two_consecutive_blocks<Db: ForestReader + ForestWriter>(
+async fn commit_blake2s_block(state_diff: StateDiff) -> FilledForest {
+    let mut db = IndexDb::<MapStorage, Blake2sTreeHashFunction>::new(MapStorage::default());
+    let input = Input {
+        state_diff,
+        initial_read_context: IndexDbReadContext::create_empty(),
+        config: ReaderConfig::default(),
+    };
+    commit_block(input, &mut db, &mut NoMeasurements).await.unwrap().0
+}
+
+/// A trie with one leaf is an edge node from the root to the leaf.
+#[tokio::test]
+async fn test_commit_block_uses_the_hash_function_of_the_storage() {
+    let (class_hash, compiled_class_hash) = (Felt::from(7_u8), Felt::from(9_u8));
+    let filled_forest = commit_blake2s_block(StateDiff {
+        class_hash_to_compiled_class_hash: HashMap::from([(
+            ClassHash(class_hash),
+            CompiledClassHash(compiled_class_hash),
+        )]),
+        ..Default::default()
+    })
+    .await;
+
+    let leaf_hash = Blake2Felt252::hash(&CONTRACT_CLASS_LEAF_V0, &compiled_class_hash);
+    let expected_root = Blake2Felt252::hash(&leaf_hash, &class_hash) + Felt::from(251_u8);
+    assert_eq!(filled_forest.get_compiled_class_root_hash(), HashOutput(expected_root));
+}
+
+async fn test_commit_two_consecutive_blocks<Db: ForestReader + ForestWriter + ForestHasher>(
     db_generator: impl FnOnce(MapStorage) -> Db,
     initial_read_context: Db::InitialReadContext,
     [first_state_diff, second_state_diff]: [StateDiff; 2],
