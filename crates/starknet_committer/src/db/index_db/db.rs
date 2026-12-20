@@ -188,7 +188,6 @@ pub trait IndexLayoutHasher:
     + TreeHashFunction<IndexLayoutContractState>
     + TreeHashFunction<IndexLayoutCompiledClassHash>
     + Send
-    + Sync
     + 'static
 {
 }
@@ -198,7 +197,6 @@ impl<H> IndexLayoutHasher for H where
         + TreeHashFunction<IndexLayoutContractState>
         + TreeHashFunction<IndexLayoutCompiledClassHash>
         + Send
-        + Sync
         + 'static
 {
 }
