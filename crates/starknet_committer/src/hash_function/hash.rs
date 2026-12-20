@@ -2,6 +2,7 @@ use std::convert::AsRef;
 
 use starknet_api::hash::HashOutput;
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::NodeData;
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::{
     HashFunction,
     TreeHashFunction,
@@ -9,7 +10,7 @@ use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_functio
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen, Poseidon, StarkHash};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
@@ -193,6 +194,19 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFuncti
         node_data: &NodeData<IndexLayoutStarknetStorageValue, HashOutput>,
     ) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
+/// A leaf of a trie of height 251 is identified by 251 bits.
+pub(crate) fn low_251_bits(felt: Felt) -> Felt {
+    let mut bytes = felt.to_bytes_be();
+    bytes[0] &= 0b111;
+    Felt::from_bytes_be(&bytes)
+}
+
+impl Blake2sTreeHashFunction {
+    pub fn storage_leaf_index(key: &StarknetStorageKey) -> NodeIndex {
+        NodeIndex::from_leaf_felt(&low_251_bits(Blake2Felt252::hash_single(&key.0)))
     }
 }
 
