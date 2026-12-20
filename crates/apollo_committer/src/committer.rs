@@ -561,7 +561,7 @@ where
             accessed_keys,
         }: ReadPathsAndCommitBlockRequest,
     ) -> CommitterResult<ReadPathsAndCommitBlockResponse> {
-        let mut leaves_request = LeavesRequest::from(&accessed_keys);
+        let mut leaves_request = LeavesRequest::new::<ForestDB::HashFunction>(&accessed_keys);
         info!(
             "read_paths_and_commit_block: height {height}, accessed keys len {}, state diff len {}",
             leaves_request.total_leaf_count(),

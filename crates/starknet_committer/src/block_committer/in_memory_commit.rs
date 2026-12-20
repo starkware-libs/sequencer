@@ -14,6 +14,7 @@ use crate::block_committer::input::{Input, ReaderConfig, StateDiff};
 use crate::block_committer::measurements_util::NoMeasurements;
 use crate::db::forest_trait::ForestWriter;
 use crate::db::index_db::{IndexDb, IndexDbReadContext};
+use crate::hash_function::hash::TreeHashFunctionImpl;
 use crate::patricia_merkle_tree::tree::LeavesRequest;
 use crate::patricia_merkle_tree::types::StateCommitmentInfos;
 
@@ -29,7 +30,7 @@ pub async fn commit_state_diff_with_witnesses(
     let config = ReaderConfig::new(warn_on_trivial_modifications, build_storage_tries_concurrently);
     let input = Input { state_diff, initial_read_context: IndexDbReadContext, config };
 
-    let mut leaves_request = LeavesRequest::from(accessed_keys);
+    let mut leaves_request = LeavesRequest::new::<TreeHashFunctionImpl>(accessed_keys);
     let sorted_leaves = leaves_request.sorted();
 
     let CommitBlockWithWitnessesOutput {

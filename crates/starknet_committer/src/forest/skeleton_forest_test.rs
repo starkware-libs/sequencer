@@ -39,6 +39,7 @@ use crate::db::forest_trait::{EmptyInitialReadContext, ForestReader, StorageInit
 use crate::db::index_db::test_utils::convert_facts_forest_db_to_index_db;
 use crate::db::index_db::{IndexDb, IndexDbReadContext};
 use crate::forest::original_skeleton_forest::{ForestSortedIndices, OriginalSkeletonForest};
+use crate::hash_function::hash::TreeHashFunctionImpl;
 use crate::hash_function::mock_hash::MockTreeHashFunction;
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::CompiledClassHash;
@@ -397,7 +398,7 @@ async fn test_create_original_skeleton_forest<Reader: ForestReader>(
     reader_generator: impl FnOnce(MapStorage) -> Reader,
 ) {
     let (mut storage_tries_indices, mut contracts_trie_indices, mut classes_trie_indices) =
-        get_all_modified_indices(&input.state_diff);
+        get_all_modified_indices::<TreeHashFunctionImpl>(&input.state_diff);
 
     let forest_sorted_indices = ForestSortedIndices {
         storage_tries_sorted_indices: storage_tries_indices
@@ -408,7 +409,7 @@ async fn test_create_original_skeleton_forest<Reader: ForestReader>(
         classes_trie_sorted_indices: SortedLeafIndices::new(&mut classes_trie_indices),
     };
 
-    let actual_storage_updates = input.state_diff.actual_storage_updates();
+    let actual_storage_updates = input.state_diff.actual_storage_updates::<TreeHashFunctionImpl>();
     let actual_classes_updates = input.state_diff.actual_classes_updates();
 
     let mut reader = reader_generator(storage);

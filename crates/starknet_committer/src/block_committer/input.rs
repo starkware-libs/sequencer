@@ -9,6 +9,7 @@ use starknet_patricia::patricia_merkle_tree::node_data::leaf::{LeafModifications
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
 
+use crate::hash_function::hash::ForestHashFunction;
 use crate::patricia_merkle_tree::types::{class_hash_into_node_index, CompiledClassHash};
 
 #[cfg(test)]
@@ -43,12 +44,6 @@ pub fn contract_address_into_node_index(address: &ContractAddress) -> NodeIndex 
 // TODO(Nimrod, 1/6/2025):  Use the StarknetStorageValue defined in starknet-types-core when
 // available.
 pub struct StarknetStorageKey(pub StorageKey);
-
-impl From<&StarknetStorageKey> for NodeIndex {
-    fn from(key: &StarknetStorageKey) -> NodeIndex {
-        NodeIndex::from_leaf_felt(&key.0)
-    }
-}
 
 impl From<PatriciaKey> for StarknetStorageKey {
     fn from(key: PatriciaKey) -> Self {
@@ -249,16 +244,17 @@ impl StateDiff {
     }
 
     /// For each modified contract calculates it's actual storage updates.
-    pub(crate) fn actual_storage_updates(
+    pub(crate) fn actual_storage_updates<TH: ForestHashFunction>(
         &self,
     ) -> HashMap<ContractAddress, LeafModifications<StarknetStorageValue>> {
         self.accessed_addresses()
             .iter()
             .map(|address| {
                 let updates = match self.storage_updates.get(address) {
-                    Some(inner_updates) => {
-                        inner_updates.iter().map(|(key, value)| (key.into(), *value)).collect()
-                    }
+                    Some(inner_updates) => inner_updates
+                        .iter()
+                        .map(|(key, value)| (TH::storage_leaf_index(key), *value))
+                        .collect(),
                     None => HashMap::new(),
                 };
                 (**address, updates)
