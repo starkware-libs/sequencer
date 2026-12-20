@@ -13,19 +13,12 @@ use indexmap::indexmap;
 use metrics_exporter_prometheus::PrometheusBuilder;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
-use starknet_api::core::{
-    ClassHash,
-    CompiledClassHash,
-    StateDiffCommitment,
-    GLOBAL_STATE_VERSION_V0,
-    GLOBAL_STATE_VERSION_V1,
-};
+use starknet_api::core::{ClassHash, CompiledClassHash, GlobalStateVersion, StateDiffCommitment};
 use starknet_api::hash::PoseidonHash;
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::db::forest_trait::{ForestMetadataType, StorageInitializer};
 use starknet_committer::db::index_db::db::IndexDb;
 use starknet_patricia_storage::map_storage::MapStorage;
-use starknet_types_core::felt::Felt;
 use tracing_test::traced_test;
 
 use super::Committer;
@@ -54,7 +47,7 @@ async fn new_test_committer() -> ApolloTestCommitter {
 
 async fn open_storage_with_global_state_version(
     storage: ApolloTestStorage,
-    version: Felt,
+    version: GlobalStateVersion,
 ) -> ApolloTestStorage {
     let mut forest_storage = IndexDb::<ApolloTestStorage>::new(storage);
     ApolloTestCommitter::verify_or_record_global_state_version(&mut forest_storage, version).await;
@@ -66,9 +59,8 @@ async fn open_storage_with_global_state_version(
                            works with STARKNET_STATE_V0")]
 async fn storage_of_another_global_state_version_is_rejected() {
     let storage =
-        open_storage_with_global_state_version(MapStorage::default(), GLOBAL_STATE_VERSION_V1)
-            .await;
-    open_storage_with_global_state_version(storage, GLOBAL_STATE_VERSION_V0).await;
+        open_storage_with_global_state_version(MapStorage::default(), GlobalStateVersion::V1).await;
+    open_storage_with_global_state_version(storage, GlobalStateVersion::V0).await;
 }
 
 /// Enables pruning with the default config, for tests that tune it.
