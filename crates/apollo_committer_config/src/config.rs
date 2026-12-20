@@ -51,6 +51,14 @@ impl Default for CommitmentInfosPruningConfig {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TreeHashFunctionType {
+    #[default]
+    PedersenPoseidon,
+    Blake2s,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Validate)]
 pub struct CommitterConfig<C: StorageConfigTrait> {
     pub reader_config: ReaderConfig,
@@ -66,6 +74,8 @@ pub struct CommitterConfig<C: StorageConfigTrait> {
     /// If None, no commitment infos are pruned.
     #[validate(nested)]
     pub commitment_infos_pruning_config: Option<CommitmentInfosPruningConfig>,
+    /// A storage keeps the hash functions it was created with.
+    pub tree_hash_function: TreeHashFunctionType,
 }
 
 impl<C: StorageConfigTrait> CommitterConfig<C> {
@@ -79,6 +89,7 @@ impl<C: StorageConfigTrait> CommitterConfig<C> {
             verify_state_diff_hash: true,
             commit_duration_warn_threshold_millis: DEFAULT_COMMIT_DURATION_WARN_THRESHOLD,
             commitment_infos_pruning_config: None,
+            tree_hash_function: TreeHashFunctionType::default(),
         }
     }
 }
