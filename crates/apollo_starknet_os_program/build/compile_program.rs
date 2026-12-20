@@ -48,6 +48,12 @@ pub async fn compile_test_contracts(out_dir: PathBuf) {
     ));
     task_set.spawn(compile_and_output_program(
         out_dir.clone(),
+        "starkware/starknet/core/os/state/blake_tries_test.cairo",
+        "blake_tries_test",
+        None,
+    ));
+    task_set.spawn(compile_and_output_program(
+        out_dir.clone(),
         "starkware/starknet/core/os/builtin_offset_increase_test.cairo",
         "builtin_offset_increase_test",
         None,
