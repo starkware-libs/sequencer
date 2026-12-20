@@ -104,11 +104,6 @@ impl AccessedKeys {
         // Scan the call infos.
         for call_info in call_infos {
             storage_keys.extend(call_info.get_visited_storage_entries());
-            storage_keys.extend(
-                call_info.storage_access_tracker.accessed_blocks.iter().map(|block_number| {
-                    (BLOCK_HASH_TABLE_ADDRESS, StorageKey::from(block_number.0))
-                }),
-            );
             accessed_contracts.extend(call_info.get_visited_contract_addresses());
             if let Some(class_hash) = call_info.call.class_hash {
                 accessed_class_hashes.insert(class_hash);

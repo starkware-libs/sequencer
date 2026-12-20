@@ -98,10 +98,26 @@ jobs:
         run: cargo clippy -p starknet_transaction_prover --no-deps --all-targets --all-features
 
       # Running tests in release mode since stwo significantly slower in debug mode.
+<<<<<<< HEAD
       # Limit the parallelism, since running all the proving tests at once can run out of memory.
+||||||| 01e4b43fa6
+=======
+      # Proving is memory-heavy (~16GB for test_prove_cairo_pie_10_transfers, ~3GB for other proving
+      # tests), so on the 32GB runner the largest test runs alone and the rest use fewer threads.
+>>>>>>> origin/main-v0.14.4
       - name: Run tests in release mode
         working-directory: crates/starknet_transaction_prover
+<<<<<<< HEAD
         run: cargo test -p starknet_transaction_prover --features stwo_proving --release -- --test-threads=4
+||||||| 01e4b43fa6
+        run: cargo test -p starknet_transaction_prover --features stwo_proving --release
+=======
+        run: |
+          cargo test -p starknet_transaction_prover --features stwo_proving --release -- \
+            --skip test_prove_cairo_pie_10_transfers --test-threads=8
+          cargo test -p starknet_transaction_prover --features stwo_proving --release --lib -- \
+            --exact proving::prover_test::test_prove_cairo_pie_10_transfers
+>>>>>>> origin/main-v0.14.4
         env:
           STARKNET_SPECS_DIR: /tmp/starknet-specs
 

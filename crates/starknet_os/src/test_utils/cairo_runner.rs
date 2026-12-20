@@ -4,7 +4,12 @@ use std::sync::LazyLock;
 
 use blockifier::blockifier_versioned_constants::VersionedConstants;
 use blockifier::test_utils::dict_state_reader::DictStateReader;
+<<<<<<< HEAD
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
+||||||| 01e4b43fa6
+=======
+use cairo_vm::cairo_run::Cairo0RunConfig;
+>>>>>>> origin/main-v0.14.4
 use cairo_vm::serde::deserialize_program::Member;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
@@ -13,7 +18,7 @@ use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
 use cairo_vm::utils::is_subsequence;
 use cairo_vm::vm::errors::memory_errors::MemoryError;
 use cairo_vm::vm::runners::builtin_runner::BuiltinRunner;
-use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner};
+use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner, EntryPoint};
 use cairo_vm::vm::vm_core::VirtualMachine;
 use log::{debug, info};
 use serde_json::Value;
@@ -660,17 +665,15 @@ pub fn initialize_cairo_runner(
     let program = inject_builtins(program_bytes, implicit_args)?;
     info!("Successfully injected builtins into program.");
 
-    let dynamic_layout_params = None;
-    let disable_trace_padding = false;
-    let mut cairo_runner = CairoRunner::new(
-        &program,
-        runner_config.layout,
-        dynamic_layout_params,
-        runner_config.proof_mode,
-        runner_config.trace_enabled,
-        disable_trace_padding,
-    )
+    let run_config = Cairo0RunConfig {
+        layout: runner_config.layout,
+        proof_mode: runner_config.proof_mode,
+        trace_enabled: runner_config.trace_enabled,
+        ..Default::default()
+    }
+    .run_config()
     .unwrap();
+    let mut cairo_runner = CairoRunner::new(&program, &run_config);
     for (key, value) in hint_locals.into_iter() {
         cairo_runner.exec_scopes.insert_box(&key, value);
     }
@@ -765,18 +768,19 @@ pub fn run_cairo_0_entrypoint_with_hint_processor(
     let explicit_cairo_args: Vec<CairoArg> =
         explicit_args.iter().flat_map(EndpointArg::to_cairo_arg_vec).collect();
     let implicit_cairo_args = convert_implicit_args_to_cairo_args(implicit_args, &cairo_runner.vm);
-    let entrypoint_args: Vec<&CairoArg> =
-        implicit_cairo_args.iter().chain(explicit_cairo_args.iter()).collect();
+    let entrypoint_args: Vec<CairoArg> =
+        implicit_cairo_args.into_iter().chain(explicit_cairo_args).collect();
     info!("Converted explicit & implicit args to Cairo args.");
 
     let program_segment_size: Option<usize> = None;
+    let entrypoint_pc = program
+        .get_identifier(&entrypoint)
+        .unwrap_or_else(|| panic!("entrypoint {entrypoint} not found."))
+        .pc
+        .unwrap();
     cairo_runner
         .run_from_entrypoint(
-            program
-                .get_identifier(&entrypoint)
-                .unwrap_or_else(|| panic!("entrypoint {entrypoint} not found."))
-                .pc
-                .unwrap(),
+            EntryPoint::Pc(entrypoint_pc),
             &entrypoint_args,
             runner_config.verify_secure,
             program_segment_size,

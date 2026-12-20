@@ -1,6 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
-use privacy_circuit_verify_v2::utils::ProofHeader;
+use privacy_circuit_verify::utils::ProofHeader;
 use rstest::rstest;
 use starknet_api::test_utils::{path_in_resources, read_json_file};
 use starknet_api::transaction::fields::{
@@ -135,13 +135,28 @@ fn verify_proof_rejects_proof_facts_too_short() {
     assert_eq!(result, Err(VerifyProofError::ProofFactsTooShort { length: 2 }));
 }
 
+<<<<<<< HEAD
 /// Only V2 is verifiable: an unsupported marker, and V0 / V1 whose circuits were removed, are all
 /// rejected before reaching a verifier.
+||||||| 01e4b43fa6
+/// Only V1 and V2 are verifiable: an unsupported marker, and V0 whose circuit was removed, are
+/// both rejected before reaching a verifier.
+=======
+/// Only V2 is verifiable: an unsupported marker, and proof version V0 and V1 are all rejected
+/// before reaching a verifier.
+>>>>>>> origin/main-v0.14.4
 #[rstest]
 #[case::unsupported(Felt::from(0xDEAD_u64))]
 #[case::v0(PROOF_VERSION_V0)]
+<<<<<<< HEAD
 #[case::v1(PROOF_VERSION_V1)]
 fn verify_proof_rejects_non_v2_proof_version(#[case] version_marker: Felt) {
+||||||| 01e4b43fa6
+fn verify_proof_rejects_unverifiable_proof_version(#[case] version_marker: Felt) {
+=======
+#[case::v1(PROOF_VERSION_V1)]
+fn verify_proof_rejects_unverifiable_proof_version(#[case] version_marker: Felt) {
+>>>>>>> origin/main-v0.14.4
     let (proof_facts, compressed_proof) = VALID_PROOF_FIXTURE.clone();
     let mut tampered_facts = (*proof_facts.0).clone();
     tampered_facts[0] = version_marker;

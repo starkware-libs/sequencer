@@ -256,8 +256,16 @@ impl StatelessTransactionValidator {
         Ok(())
     }
 
+<<<<<<< HEAD
     /// Rejects a proof whose version is no longer supported (V0, V1), ahead of the protocol-level
     /// gate in the blockifier.
+||||||| 01e4b43fa6
+    /// Rejects a proof whose version this gateway has been configured to stop accepting, ahead of
+    /// the protocol-level gate in the blockifier.
+=======
+    /// Rejects proofs of any version other than V2, the only version the gateway can verify, ahead
+    /// of the costlier stateful validation and proof verification.
+>>>>>>> origin/main-v0.14.4
     ///
     /// Proof facts that fail to parse are left alone: they are rejected later, on their own
     /// grounds, rather than reported here as a version problem.
@@ -271,11 +279,32 @@ impl StatelessTransactionValidator {
         else {
             return Ok(());
         };
+<<<<<<< HEAD
         match snos_proof_facts.proof_version {
             ProofVersion::V2 => Ok(()),
             proof_version @ (ProofVersion::V0 | ProofVersion::V1) => {
                 Err(StatelessTransactionValidatorError::ProofVersionNotAllowed { proof_version })
             }
+||||||| 01e4b43fa6
+        let proof_version = snos_proof_facts.proof_version;
+        let allowed = match proof_version {
+            ProofVersion::V1 => self.config.allow_proof_version_v1,
+            ProofVersion::V2 => self.config.allow_proof_version_v2,
+            // V0 has no flag of its own: the blockifier rejects it for this protocol version
+            // regardless.
+            ProofVersion::V0 => return Ok(()),
+        };
+        if !allowed {
+            return Err(StatelessTransactionValidatorError::ProofVersionNotAllowed {
+                proof_version,
+            });
+=======
+        let proof_version = snos_proof_facts.proof_version;
+        if proof_version != ProofVersion::V2 {
+            return Err(StatelessTransactionValidatorError::ProofVersionNotAllowed {
+                proof_version,
+            });
+>>>>>>> origin/main-v0.14.4
         }
     }
 
@@ -310,6 +339,13 @@ impl StatelessTransactionValidator {
             return Err(StatelessTransactionValidatorError::ProofTooLarge {
                 proof_size,
                 max_proof_size: self.config.max_proof_size,
+            });
+        }
+        // An empty proof means the transaction carries no proof.
+        if proof_size > 0 && proof_size < self.config.min_proof_size {
+            return Err(StatelessTransactionValidatorError::ProofTooSmall {
+                proof_size,
+                min_proof_size: self.config.min_proof_size,
             });
         }
         Ok(())
