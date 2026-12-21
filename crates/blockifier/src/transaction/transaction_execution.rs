@@ -23,6 +23,7 @@ use crate::transaction::account_transaction::{
     AccountTransaction,
     ExecutionFlags as AccountExecutionFlags,
 };
+use crate::transaction::errors::TransactionExecutionError;
 use crate::transaction::objects::{
     TransactionExecutionInfo,
     TransactionExecutionResult,
@@ -164,7 +165,7 @@ impl<U: UpdatableState> ExecutableTransaction<U> for Transaction {
             &tx_execution_info,
             concurrency_mode,
         );
-        verify_tx_weights_within_max_capacity(
+        let capacity_check_result = verify_tx_weights_within_max_capacity(
             state,
             &tx_execution_summary,
             &tx_builtin_counters,
@@ -173,7 +174,26 @@ impl<U: UpdatableState> ExecutableTransaction<U> for Transaction {
             &block_context.bouncer_config,
             &block_context.versioned_constants,
             tx_execution_info.receipt.gas.l2_gas,
-        )?;
+        );
+        // A rejected transaction is not charged, so repeated rejections may indicate abuse. The
+        // log message is fixed so that an alert can match on it.
+        if let Err(TransactionExecutionError::TransactionTooLarge { max_capacity, tx_size }) =
+            &capacity_check_result
+        {
+            if tx_size.n_storage_points > max_capacity.n_storage_points {
+                log::warn!(
+                    "Transaction exceeds the storage points limit and is rejected. tx_hash: {}, \
+                     sender_address: {}, nonce: {}, n_storage_points: {}, max_n_storage_points: \
+                     {}.",
+                    Self::tx_hash(self),
+                    self.sender_address(),
+                    self.nonce(),
+                    tx_size.n_storage_points,
+                    max_capacity.n_storage_points,
+                );
+            }
+        }
+        capacity_check_result?;
 
         Ok(tx_execution_info)
     }
