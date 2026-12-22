@@ -28,6 +28,8 @@ pub enum BatcherError {
     InvalidBlockNumber { active_height: BlockNumber, block_number: BlockNumber },
     #[error("Missing header commitments for block number {block_number}.")]
     MissingHeaderCommitments { block_number: BlockNumber },
+    #[error("Missing the block hash of sync block number {block_number}.")]
+    MissingSyncBlockHash { block_number: BlockNumber },
     #[error("Missing retrospective block hash.")]
     MissingRetrospectiveBlockHash,
     #[error("Attempt to start proposal with no active height.")]
