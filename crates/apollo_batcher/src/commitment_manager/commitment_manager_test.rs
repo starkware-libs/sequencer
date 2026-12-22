@@ -18,8 +18,11 @@ use apollo_storage::StorageResult;
 use assert_matches::assert_matches;
 use mockall::predicate::eq;
 use rstest::{fixture, rstest};
-use starknet_api::block::{BlockHash, BlockNumber};
-use starknet_api::block_hash::block_hash_calculator::PartialBlockHashComponents;
+use starknet_api::block::{BlockHash, BlockNumber, StarknetVersion};
+use starknet_api::block_hash::block_hash_calculator::{
+    calculate_block_hash,
+    PartialBlockHashComponents,
+};
 use starknet_api::core::{GlobalRoot, StateDiffCommitment};
 use tokio::sync::mpsc::{Receiver, Sender};
 
@@ -37,6 +40,7 @@ use crate::test_utils::{
     test_state_diff,
     wait_for_condition,
     wait_for_n_items,
+    DUMMY_BLOCK_HASH,
     INITIAL_HEIGHT,
     LATEST_BLOCK_IN_STORAGE,
 };
@@ -54,6 +58,7 @@ fn mock_dependencies() -> MockDependencies {
         tasks_channel_size: 1,
         results_channel_size: 1,
         panic_if_task_channel_full: true,
+        first_version_with_calculated_block_hash: None,
     };
     let batcher_config = BatcherConfig {
         static_config: BatcherStaticConfig { commitment_manager_config, ..Default::default() },
@@ -491,6 +496,7 @@ async fn test_get_commitment_results(mut mock_dependencies: MockDependencies) {
             tasks_channel_size: 2,
             results_channel_size: 2,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
@@ -573,6 +579,7 @@ async fn test_wait_for_revert(mut mock_dependencies: MockDependencies) {
             tasks_channel_size: 5,
             results_channel_size: 5,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
@@ -599,6 +606,7 @@ async fn test_revert_result_at_getting_commitments(mut mock_dependencies: MockDe
             tasks_channel_size: 5,
             results_channel_size: 5,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
@@ -663,4 +671,64 @@ async fn test_first_block_with_partial_block_hash_without_configured_hash(
     mock_dependencies: MockDependencies,
 ) {
     write_first_block_with_partial_block_hash(mock_dependencies, None).await;
+}
+
+#[rstest]
+#[case::below_the_configured_version(StarknetVersion::V0_14_4, Some(DUMMY_BLOCK_HASH))]
+#[case::the_configured_version(StarknetVersion::V0_14_5, None)]
+#[should_panic(expected = "should have been stored when sync added the block")]
+#[case::below_the_configured_version_without_a_stored_hash(StarknetVersion::V0_14_4, None)]
+#[tokio::test]
+async fn test_block_below_the_configured_version_keeps_its_stored_block_hash(
+    mut mock_dependencies: MockDependencies,
+    #[case] starknet_version: StarknetVersion,
+    #[case] stored_block_hash: Option<BlockHash>,
+) {
+    let is_calculated = starknet_version == StarknetVersion::V0_14_5;
+    let components = PartialBlockHashComponents {
+        block_number: INITIAL_HEIGHT,
+        starknet_version,
+        ..Default::default()
+    };
+    let parent_hash = BlockHash::default();
+    let expected_block_hash = match stored_block_hash {
+        Some(stored_block_hash) => stored_block_hash,
+        None => calculate_block_hash(&components, GlobalRoot::default(), parent_hash).unwrap(),
+    };
+    add_initial_heights(&mut mock_dependencies);
+    mock_dependencies
+        .batcher_config
+        .static_config
+        .commitment_manager_config
+        .first_version_with_calculated_block_hash = Some(StarknetVersion::V0_14_5);
+    mock_dependencies
+        .storage_reader
+        .expect_get_parent_hash_and_partial_block_hash_components()
+        .returning(move |_| Ok((Some(parent_hash), Some(components.clone()))));
+    mock_dependencies
+        .storage_reader
+        .expect_get_block_hash()
+        .times(usize::from(!is_calculated))
+        .with(eq(INITIAL_HEIGHT))
+        .returning(move |_| Ok(stored_block_hash));
+    mock_dependencies
+        .storage_writer
+        .expect_set_global_root_and_block_hash()
+        .with(eq(INITIAL_HEIGHT), eq(GlobalRoot::default()), eq(Some(expected_block_hash)))
+        .returning(|_, _, _| Ok(()));
+    let (mut commitment_manager, storage_reader, mut storage_writer) =
+        create_commitment_manager(mock_dependencies).await;
+
+    commitment_manager
+        .write_commitment_results_to_storage(
+            vec![CommitmentTaskOutput {
+                response: CommitBlockResponse::default(),
+                height: INITIAL_HEIGHT,
+                state_commitment_infos: None,
+            }],
+            &None,
+            storage_reader,
+            &mut storage_writer,
+        )
+        .unwrap();
 }

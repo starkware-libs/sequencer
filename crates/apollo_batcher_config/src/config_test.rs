@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
 use serde_json::json;
+use starknet_api::block::StarknetVersion;
 use starknet_api::state::StorageKey;
 use validator::Validate;
 
 use crate::config::{
+    CommitmentManagerConfig,
     FirstBlockWithPartialBlockHash,
     PreconfirmedCendeConfig,
     StorageAccessFilterConfig,
@@ -45,4 +47,18 @@ fn first_block_with_partial_block_hash_requires_the_block_hash_key() {
     config["block_hash"] = json!(null);
     let config: FirstBlockWithPartialBlockHash = serde_json::from_value(config).unwrap();
     assert_eq!(config.block_hash, None);
+}
+
+#[test]
+fn first_version_with_calculated_block_hash_is_a_version_string_or_null() {
+    let default_config = CommitmentManagerConfig::default();
+    let mut config = json!(default_config);
+    assert_eq!(config["first_version_with_calculated_block_hash"], json!(null));
+    config["first_version_with_calculated_block_hash"] = json!("0.14.5");
+    let config: CommitmentManagerConfig = serde_json::from_value(config).unwrap();
+    assert_eq!(config.first_version_with_calculated_block_hash, Some(StarknetVersion::V0_14_5));
+
+    assert!(default_config.is_block_hash_calculated(StarknetVersion::V0_14_4));
+    assert!(!config.is_block_hash_calculated(StarknetVersion::V0_14_4));
+    assert!(config.is_block_hash_calculated(StarknetVersion::V0_14_5));
 }
