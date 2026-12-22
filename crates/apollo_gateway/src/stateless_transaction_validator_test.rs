@@ -697,55 +697,21 @@ fn test_client_side_proving_flag(
     }
 }
 
-<<<<<<< HEAD
 /// V2 proofs are accepted; V0 and V1 proofs are rejected, as the protocol no longer accepts them.
-||||||| 01e4b43fa6
-/// A proof whose version the gateway has been configured to stop accepting is rejected, even
-/// though the protocol still allows it. The fixture proof facts are stamped V2, so only
-/// `allow_proof_version_v2` gates them.
-=======
-/// Only V2 proofs are accepted; proofs stamped with any other supported version are rejected,
-/// even where the protocol still allows them.
->>>>>>> origin/main-v0.14.4
 #[rstest]
-<<<<<<< HEAD
 #[case::v2_allowed(ProofVersion::V2, true)]
 #[case::v0_rejected(ProofVersion::V0, false)]
 #[case::v1_rejected(ProofVersion::V1, false)]
 fn test_allow_proof_version(#[case] proof_version: ProofVersion, #[case] should_pass: bool) {
     let mut proof_facts = create_valid_proof_facts_for_testing();
     Arc::make_mut(&mut proof_facts.0)[0] = proof_version.as_felt();
-||||||| 01e4b43fa6
-#[case::v2_allowed(true, true)]
-#[case::v2_disallowed(false, false)]
-fn test_allow_proof_version(#[case] allow_proof_version_v2: bool, #[case] should_pass: bool) {
-    let config = StatelessTransactionValidatorConfig {
-        allow_proof_version_v2,
-        ..*DEFAULT_VALIDATOR_CONFIG_FOR_TESTING
-    };
-=======
-#[case::v0(ProofVersion::V0)]
-#[case::v1(ProofVersion::V1)]
-#[case::v2(ProofVersion::V2)]
-fn test_allowed_proof_version(#[case] proof_version: ProofVersion) {
-    let mut proof_facts = create_valid_proof_facts_for_testing();
-    Arc::make_mut(&mut proof_facts.0)[0] = proof_version.as_felt();
->>>>>>> origin/main-v0.14.4
     let tx = rpc_tx_for_testing(
         TransactionType::Invoke,
         RpcTransactionArgs { proof_facts, proof: Proof::proof_for_testing(), ..Default::default() },
     );
 
-<<<<<<< HEAD
     let result = stateless_validator(DEFAULT_VALIDATOR_CONFIG_FOR_TESTING.clone()).validate(&tx);
     if should_pass {
-||||||| 01e4b43fa6
-    let result = stateless_validator(config).validate(&tx);
-    if should_pass {
-=======
-    let result = stateless_validator(DEFAULT_VALIDATOR_CONFIG_FOR_TESTING.clone()).validate(&tx);
-    if proof_version == ProofVersion::V2 {
->>>>>>> origin/main-v0.14.4
         assert_matches!(result, Ok(()));
     } else {
         assert_eq!(

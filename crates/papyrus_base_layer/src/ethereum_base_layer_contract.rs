@@ -21,13 +21,7 @@ use apollo_config::converters::{
     serialize_duration_as_seconds,
 };
 use apollo_config::secrets::Sensitive;
-<<<<<<< HEAD
-||||||| 01e4b43fa6
-use apollo_config::{ParamPath, ParamPrivacyInput, SerializedParam};
-=======
-use apollo_config::{ParamPath, ParamPrivacyInput, SerializedParam};
 use apollo_infra_utils::url::to_safe_string;
->>>>>>> origin/main-v0.14.4
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};

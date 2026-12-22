@@ -4,12 +4,8 @@ use std::sync::LazyLock;
 
 use blockifier::blockifier_versioned_constants::VersionedConstants;
 use blockifier::test_utils::dict_state_reader::DictStateReader;
-<<<<<<< HEAD
-use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
-||||||| 01e4b43fa6
-=======
 use cairo_vm::cairo_run::Cairo0RunConfig;
->>>>>>> origin/main-v0.14.4
+use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::serde::deserialize_program::Member;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;

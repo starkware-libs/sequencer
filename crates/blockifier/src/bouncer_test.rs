@@ -1181,23 +1181,11 @@ fn class_hash_migration_data_from_state(
 
     if should_migrate {
         expect![[r#"
-<<<<<<< HEAD
-            112178037
-||||||| 01e4b43fa6
-            111447819
-=======
             113153888
->>>>>>> origin/main-v0.14.4
         "#]]
         .assert_debug_eq(&migration_sierra_gas.0);
         expect![[r#"
-<<<<<<< HEAD
-            242554191
-||||||| 01e4b43fa6
-            241056552
-=======
             244879629
->>>>>>> origin/main-v0.14.4
         "#]]
         .assert_debug_eq(&migration_proving_gas.0);
     } else {

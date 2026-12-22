@@ -11,14 +11,7 @@ workspace = true
 
 [dependencies]
 apollo_sizeof.workspace = true
-<<<<<<< HEAD
-privacy-circuit-verify-v2.workspace = true
-||||||| 01e4b43fa6
-privacy-circuit-verify-v1.workspace = true
-privacy-circuit-verify-v2.workspace = true
-=======
 privacy-circuit-verify.workspace = true
->>>>>>> origin/main-v0.14.4
 serde = { workspace = true, features = ["derive"] }
 starknet-types-core.workspace = true
 starknet_api.workspace = true
