@@ -104,6 +104,7 @@ async fn test_get_block() {
     };
 
     assert_eq!(block.block_header_without_hash, expected_header.block_header_without_hash);
+    assert_eq!(block.block_hash, None);
     assert_eq!(block.state_diff, expected_state_diff);
     assert_eq!(block.account_transaction_hashes.len() + block.l1_transaction_hashes.len(), 1);
     if !block.account_transaction_hashes.is_empty() {
@@ -111,6 +112,14 @@ async fn test_get_block() {
     } else {
         assert_eq!(block.l1_transaction_hashes[0], expected_body.transaction_hashes[0]);
     }
+
+    state_sync.starknet_client = Some(Arc::new(MockStarknetReader::new()));
+    let block_number = expected_header.block_header_without_hash.block_number;
+    let response = state_sync.handle_request(StateSyncRequest::GetBlock(block_number)).await;
+    let StateSyncResponse::GetBlock(Ok(block)) = response else {
+        panic!("Expected StateSyncResponse::GetBlock::Ok(Box(_)), but got {response:?}");
+    };
+    assert_eq!(block.block_hash, Some(expected_header.block_hash));
 }
 
 #[tokio::test]

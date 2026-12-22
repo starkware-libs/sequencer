@@ -460,6 +460,7 @@ impl SequencerConsensusContext {
             l1_transaction_hashes,
             block_header_without_hash,
             block_header_commitments: Some(block_header_commitments),
+            block_hash: None,
         };
 
         self.deps.state_sync_client.add_new_block(sync_block).await
