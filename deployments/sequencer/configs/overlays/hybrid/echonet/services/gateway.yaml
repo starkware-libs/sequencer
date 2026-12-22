@@ -1,0 +1,21 @@
+include:
+  - configs/overlays/hybrid/common/services/gateway.yaml
+  - configs/overlays/hybrid/echonet/common.yaml
+
+# All hybrid pods share echonet's node.
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: echonet
+        topologyKey: kubernetes.io/hostname
+
+# Native compilation runs in a child process capped at 15GiB, which counts toward this limit.
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "3"
+    memory: "18Gi"

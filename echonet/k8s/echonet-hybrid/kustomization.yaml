@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# For `sequencer_layout: hybrid`. The six services of
+# deployments/sequencer/configs/overlays/hybrid/echonet require echonet's node,
+# so echonet runs on a c4-highmem-8 that fits all seven pods, in the zone of
+# core's and the committer's disks. Its CPU request leaves room for them; the
+# limits still carry the OS-runner bursts.
+resources:
+  - ../echonet
+
+patches:
+  - target:
+      kind: Deployment
+      name: echonet
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/nodeSelector
+        value:
+          cloud.google.com/gke-nodepool: sequencer-c4-highmem
+          topology.kubernetes.io/zone: us-central1-f
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests
+        value:
+          cpu: "2"
+          memory: 14Gi
