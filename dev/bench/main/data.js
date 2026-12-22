@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796643788765,
+  "lastUpdate": 1797942370921,
   "repoUrl": "https://github.com/starkware-libs/sequencer",
   "entries": {
     "Benchmark": [
@@ -8363,6 +8363,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "tree_computation_flow",
             "value": 1909.3866505,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matan.l@starkware.co",
+            "name": "Matan Lior",
+            "username": "matanl-starkware"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "874c6e6fccdaa124624f66b3064bffc4a9c3ed7e",
+          "message": "Merge pull request #15397 from starkware-libs/asaf/merge-main-v0.14.4-into-main-1797772448\n\nMerge main-v0.14.4 into main",
+          "timestamp": "2026-12-22T11:51:12Z",
+          "tree_id": "6d698b9b3ba92982d8cf97e683003e2c5789d855",
+          "url": "https://github.com/starkware-libs/sequencer/commit/874c6e6fccdaa124624f66b3064bffc4a9c3ed7e"
+        },
+        "date": 1797942370275,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "full_committer_flow",
+            "value": 1022.0418876,
+            "unit": "ms"
+          },
+          {
+            "name": "tree_computation_flow",
+            "value": 1411.0815213199999,
             "unit": "ms"
           }
         ]
