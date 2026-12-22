@@ -1,5 +1,6 @@
 import functools
 import inspect
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional
@@ -49,6 +50,21 @@ class L1ClientCache:
             self.logs_result_cache[block_number].append(log)
 
 
+def _is_retryable(error: Exception) -> bool:
+    """Rate limits, server errors and transport failures can clear; other HTTP errors won't."""
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        status_code = error.response.status_code
+        return status_code == requests.codes.too_many_requests or status_code >= 500
+    return True
+
+
+def _describe_request_error(error: Exception) -> str:
+    """Names the failure without requests' message, which repeats the URL and its API key."""
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        return f"HTTP {error.response.status_code}"
+    return type(error).__name__
+
+
 class L1Client:
     L1_MAINNET_URL = "https://eth-mainnet.g.alchemy.com/v2/{api_key}"
 
@@ -67,12 +83,16 @@ class L1Client:
         self,
         api_key: str,
         timeout: int = 10,
-        retries_count: int = 2,
+        retries_count: int = 6,
+        retry_initial_delay_seconds: float = 0.5,
+        retry_max_delay_seconds: float = 4.0,
     ):
         self.api_key = api_key
         self.logger = get_logger("l1_client")
         self.timeout = timeout
         self.retries_count = retries_count
+        self.retry_initial_delay_seconds = retry_initial_delay_seconds
+        self.retry_max_delay_seconds = retry_max_delay_seconds
         self.rpc_url = self.L1_MAINNET_URL.format(api_key=api_key)
         self.cache = L1ClientCache()
 
@@ -83,25 +103,35 @@ class L1Client:
     ) -> Optional[Dict]:
         caller_name = inspect.currentframe().f_back.f_code.co_name
 
-        for attempt in range(self.retries_count):
+        # Sleeps block the caller (up to ~12s with the defaults). An L1_HANDLER's block can't be
+        # built without its L1 block, and a 429 usually clears within seconds.
+        for attempt in range(1, self.retries_count + 1):
             try:
                 response = request_func(timeout=self.timeout)
                 response.raise_for_status()
                 result = response.json()
                 self.logger.debug(
-                    f"{caller_name} succeeded on attempt {attempt + 1}",
+                    f"{caller_name} succeeded on attempt {attempt}",
                     extra=additional_log_context,
                 )
                 return result
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as error:
                 self.logger.debug(
-                    f"{caller_name} attempt {attempt + 1}/{self.retries_count} failed",
+                    f"{caller_name} attempt {attempt}/{self.retries_count} failed: "
+                    f"{_describe_request_error(error)}",
                     extra=additional_log_context,
-                    exc_info=True,
+                )
+                if attempt == self.retries_count or not _is_retryable(error):
+                    break
+                time.sleep(
+                    min(
+                        self.retry_initial_delay_seconds * 2 ** (attempt - 1),
+                        self.retry_max_delay_seconds,
+                    )
                 )
 
         self.logger.error(
-            f"{caller_name} failed after {self.retries_count} attempts, returning None",
+            f"{caller_name} failed after {attempt} attempts, returning None",
             extra=additional_log_context,
         )
 
