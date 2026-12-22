@@ -13,6 +13,7 @@ use blockifier_test_utils::cairo_versions::{CairoVersion, RunnableCairo1};
 use blockifier_test_utils::calldata::{cairo0_proven_revert_scenario_calldata, create_calldata};
 use blockifier_test_utils::contracts::FeatureContract;
 use cairo_vm::types::builtin_name::BuiltinName;
+use cairo_vm::vm::runners::cairo_pie::CairoPie;
 use expect_test::expect;
 use rstest::rstest;
 use starknet_api::abi::abi_utils::{get_storage_var_address, selector_from_name};
@@ -3303,4 +3304,20 @@ async fn test_proof_facts_versions_and_program_hashes() {
     }
 
     test_builder.build_and_run().await.perform_default_validations();
+}
+
+/// The written Cairo PIE of an OS run has its extra segments merged into one, and is still valid.
+#[tokio::test]
+async fn test_written_cairo_pie_has_merged_extra_segments() {
+    let (test_builder, _) = TestBuilder::create_standard([]).await;
+    let test_output = test_builder.build_and_run().await;
+    assert!(test_output.runner_output.cairo_pie.metadata.extra_segments.len() > 1);
+
+    let cairo_pie_dir = tempfile::tempdir().unwrap();
+    let zip_path = cairo_pie_dir.path().join("cairo_pie.zip");
+    test_output.write_cairo_pie(&zip_path);
+
+    let written_cairo_pie = CairoPie::read_zip_file(&zip_path).unwrap();
+    assert_eq!(written_cairo_pie.metadata.extra_segments.len(), 1);
+    written_cairo_pie.run_validity_checks().unwrap();
 }

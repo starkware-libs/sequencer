@@ -17,7 +17,7 @@ use starknet_api::executable_transaction::{AccountTransaction, Transaction};
 use starknet_os::hint_processor::aggregator_hint_processor::AggregatorInput;
 use starknet_os::io::os_input::{OsBlockInput, OsHints, StarknetOsInput};
 use starknet_os::io::os_output::{StarknetAggregatorRunnerOutput, StarknetOsRunnerOutput};
-use starknet_os::runner::{run_aggregator, run_os_stateless};
+use starknet_os::runner::{run_aggregator, run_os_stateless, write_cairo_pie_zip};
 use starknet_types_core::felt::Felt;
 use tracing::info;
 use tracing::level_filters::LevelFilter;
@@ -163,10 +163,8 @@ fn serialize_runner_output<T: serde::Serialize>(
     raw_program_output_and_path: Option<(&Vec<Felt>, String)>,
 ) {
     write_to_file(&output_path, output);
-    let merge_extra_segments = true;
     info!("Writing Cairo Pie to zip file.");
-    cairo_pie
-        .write_zip_file(Path::new(&cairo_pie_zip_path), merge_extra_segments)
+    write_cairo_pie_zip(cairo_pie, Path::new(&cairo_pie_zip_path))
         .unwrap_or_else(|err| panic!("Failed to write cairo pie. Error: {err}"));
     info!(
         "Finished writing Cairo Pie to zip file. Zip file size: {} KB.",
