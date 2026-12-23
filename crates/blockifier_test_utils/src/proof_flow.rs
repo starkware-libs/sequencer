@@ -5,4 +5,4 @@ use expect_test::{expect, Expect};
 /// `cargo +nightly-2026-11-30 test -p starknet_os_flow_tests --features
 /// starknet_transaction_prover/stwo_proving --release generate_proof_fixtures -- --ignored`.
 pub const EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT: Expect =
-    expect!["0x693127250211dd920b9fb59e937918884442299bc504055b4210356a7097d31"];
+    expect!["0xf55ca037331715e29927c0fb72c7e78df80fdf94d2f25b3c2614f59c9e917"];

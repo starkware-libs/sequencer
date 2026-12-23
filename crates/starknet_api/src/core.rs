@@ -487,7 +487,7 @@ impl GlobalStateVersion {
     }
 }
 
-pub const GLOBAL_STATE_VERSION: GlobalStateVersion = GlobalStateVersion::V0;
+pub const GLOBAL_STATE_VERSION: GlobalStateVersion = GlobalStateVersion::V1;
 
 /// The commitment on the transactions in a [Block](`crate::block::Block`).
 #[derive(

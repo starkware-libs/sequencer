@@ -1,20 +1,17 @@
 from starkware.cairo.common.alloc import alloc
-from starkware.cairo.common.builtin_poseidon.poseidon import poseidon_hash, poseidon_hash_many
-from starkware.cairo.common.cairo_builtins import HashBuiltin, PoseidonBuiltin
+from starkware.cairo.common.cairo_blake2s.blake2s import encode_felt252_data_and_calc_blake_hash
 from starkware.cairo.common.dict import DictAccess
-from starkware.cairo.common.hash import hash2
-from starkware.cairo.common.patricia import (
+from starkware.cairo.common.patricia_utils import PatriciaUpdateConstants
+from starkware.starknet.core.os.state.blake_as_hash import blake_hash2
+from starkware.starknet.core.os.state.patricia_with_blake import (
     patricia_update_read_optimized,
     patricia_update_using_update_constants,
 )
-from starkware.cairo.common.patricia_utils import PatriciaUpdateConstants
-from starkware.cairo.common.patricia_with_poseidon import (
-    patricia_update_using_update_constants as patricia_update_using_update_constants_with_poseidon,
-)
+from starkware.starknet.core.os.state.storage_leaf_index import storage_updates_sorted_by_leaf_index
 
 const MERKLE_HEIGHT = 251;  // PRIME.bit_length() - 1.
 const UNINITIALIZED_CLASS_HASH = 0;
-const GLOBAL_STATE_VERSION = 'STARKNET_STATE_V0';
+const GLOBAL_STATE_VERSION = 'STARKNET_STATE_V1';
 const CONTRACT_CLASS_LEAF_VERSION = 'CONTRACT_CLASS_LEAF_V0';
 
 struct CommitmentUpdate {
@@ -35,7 +32,7 @@ struct StateEntry {
 // contract state root (for backward compatibility);
 // Otherwise, the global root is obtained by:
 //     global_root = H(GLOBAL_STATE_VERSION, contract_state_root, contract_class_root).
-func calculate_global_state_root{poseidon_ptr: PoseidonBuiltin*, range_check_ptr}(
+func calculate_global_state_root{range_check_ptr}(
     contract_state_root: felt, contract_class_root: felt
 ) -> (global_root: felt) {
     if (contract_state_root == 0 and contract_class_root == 0) {
@@ -44,11 +41,11 @@ func calculate_global_state_root{poseidon_ptr: PoseidonBuiltin*, range_check_ptr
     }
 
     tempvar elements: felt* = new (GLOBAL_STATE_VERSION, contract_state_root, contract_class_root);
-    let (global_root) = poseidon_hash_many(n=3, elements=elements);
+    let (global_root) = encode_felt252_data_and_calc_blake_hash(data_len=3, data=elements);
     return (global_root=global_root);
 }
 
-func get_contract_state_hash{hash_ptr: HashBuiltin*}(
+func get_contract_state_hash{range_check_ptr}(
     class_hash: felt, storage_root: felt, nonce: felt
 ) -> (hash: felt) {
     const CONTRACT_STATE_HASH_VERSION = 0;
@@ -61,19 +58,19 @@ func get_contract_state_hash{hash_ptr: HashBuiltin*}(
     }
 
     // Set res = H(H(class_hash, storage_root), nonce).
-    let (hash_value) = hash2(class_hash, storage_root);
-    let (hash_value) = hash2(hash_value, nonce);
+    let (hash_value) = blake_hash2(class_hash, storage_root);
+    let (hash_value) = blake_hash2(hash_value, nonce);
 
     // Return H(hash_value, CONTRACT_STATE_HASH_VERSION). CONTRACT_STATE_HASH_VERSION must be in the
     // outermost hash to guarantee unique "decoding".
-    let (hash) = hash2(hash_value, CONTRACT_STATE_HASH_VERSION);
+    let (hash) = blake_hash2(hash_value, CONTRACT_STATE_HASH_VERSION);
     return (hash=hash);
 }
 
 // Computes the previous and new commitments to the contract state.
 //
 // Assumption: The dictionary `contract_state_changes_start` is squashed.
-func compute_contract_state_commitment{hash_ptr: HashBuiltin*, range_check_ptr}(
+func compute_contract_state_commitment{range_check_ptr}(
     contract_state_changes_start: DictAccess*,
     n_contract_state_changes: felt,
     patricia_update_constants: PatriciaUpdateConstants*,
@@ -111,7 +108,7 @@ func compute_contract_state_commitment{hash_ptr: HashBuiltin*, range_check_ptr}(
 }
 
 // Helper function for `compute_contract_state_commitment()`.
-func compute_contract_state_commitment_inner{hash_ptr: HashBuiltin*, range_check_ptr}(
+func compute_contract_state_commitment_inner{range_check_ptr}(
     state_changes: DictAccess*,
     n_contract_state_changes: felt,
     hashed_state_changes: DictAccess*,
@@ -145,7 +142,7 @@ func compute_contract_state_commitment_inner{hash_ptr: HashBuiltin*, range_check
 //
 // Assumption: The dict representing the storage changes (`StateEntry::storage_ptr`) is squashed.
 // The output is written into `hashed_state_changes`.
-func hash_contract_state_changes{hash_ptr: HashBuiltin*, range_check_ptr}(
+func hash_contract_state_changes{range_check_ptr}(
     contract_address: felt,
     prev_state: StateEntry*,
     new_state: StateEntry*,
@@ -164,12 +161,17 @@ func hash_contract_state_changes{hash_ptr: HashBuiltin*, range_check_ptr}(
     local n_updates = (state_dict_end - state_dict_start) / DictAccess.SIZE;
     // Call patricia_update_using_update_constants() (or the read-optimized variant) instead of
     // patricia_update() in order not to repeat globals_pow2 calculation.
+    // In a storage trie, the leaf of a key is at the index storage_key_to_leaf_index(key).
+    let sorted_updates = storage_updates_sorted_by_leaf_index(
+        n_updates=n_updates, updates=state_dict_start
+    );
+    local sorted_updates: DictAccess* = sorted_updates;
     local should_use_read_optimized: felt;
     %{ ShouldUseReadOptimizedPatriciaUpdate %}
     if (should_use_read_optimized != 0) {
         patricia_update_read_optimized(
             patricia_update_constants=patricia_update_constants,
-            update_ptr=state_dict_start,
+            update_ptr=sorted_updates,
             n_updates=n_updates,
             height=MERKLE_HEIGHT,
             prev_root=initial_contract_state_root,
@@ -178,7 +180,7 @@ func hash_contract_state_changes{hash_ptr: HashBuiltin*, range_check_ptr}(
     } else {
         patricia_update_using_update_constants(
             patricia_update_constants=patricia_update_constants,
-            update_ptr=state_dict_start,
+            update_ptr=sorted_updates,
             n_updates=n_updates,
             height=MERKLE_HEIGHT,
             prev_root=initial_contract_state_root,
@@ -208,22 +210,20 @@ func hash_contract_state_changes{hash_ptr: HashBuiltin*, range_check_ptr}(
 // Hashes a contract class leaf.
 // A contract class leaf contains a compiled class hash and the leaf version.
 // Returns H(compiled_class_hash, leaf_version).
-func get_contract_class_leaf_hash{poseidon_ptr: PoseidonBuiltin*}(compiled_class_hash: felt) -> (
-    hash: felt
-) {
+func get_contract_class_leaf_hash{range_check_ptr}(compiled_class_hash: felt) -> (hash: felt) {
     if (compiled_class_hash == UNINITIALIZED_CLASS_HASH) {
         return (hash=0);
     }
 
     // Return H(CONTRACT_CLASS_LEAF_VERSION, compiled_class_hash).
-    let (hash_value) = poseidon_hash(CONTRACT_CLASS_LEAF_VERSION, compiled_class_hash);
+    let (hash_value) = blake_hash2(CONTRACT_CLASS_LEAF_VERSION, compiled_class_hash);
     return (hash=hash_value);
 }
 
 // Takes a dict mapping class hash to compiled class hash and produces
 // a dict mapping class hash to the corresponding leaf hash input dict.
 // The output is written to 'hashed_state_changes'.
-func hash_class_changes{poseidon_ptr: PoseidonBuiltin*}(
+func hash_class_changes{range_check_ptr}(
     n_class_updates: felt, class_changes: DictAccess*, hashed_class_changes: DictAccess*
 ) {
     if (n_class_updates == 0) {
@@ -252,7 +252,7 @@ func hash_class_changes{poseidon_ptr: PoseidonBuiltin*}(
 // Returns a CommitmentUpdate struct for the tree.
 //
 // Assumption: The dictionary `class_changes_start` is squashed.
-func compute_class_commitment{poseidon_ptr: PoseidonBuiltin*, range_check_ptr}(
+func compute_class_commitment{range_check_ptr}(
     class_changes_start: DictAccess*,
     n_class_updates: felt,
     patricia_update_constants: PatriciaUpdateConstants*,
@@ -275,7 +275,7 @@ func compute_class_commitment{poseidon_ptr: PoseidonBuiltin*, range_check_ptr}(
 
     // Call patricia_update_using_update_constants() instead of patricia_update()
     // in order not to repeat globals_pow2 calculation.
-    patricia_update_using_update_constants_with_poseidon(
+    patricia_update_using_update_constants(
         patricia_update_constants=patricia_update_constants,
         update_ptr=hashed_class_changes,
         n_updates=n_class_updates,

@@ -87,9 +87,6 @@
     "StatelessHint": "EnterScopeNode"
   },
   {
-    "StatelessHint": "EnterScopeNewNode"
-  },
-  {
     "StatelessHint": "EnterScopeNextNodeBit0"
   },
   {
@@ -196,6 +193,9 @@
   },
   {
     "OsHint": "ReadAliasFromKey"
+  },
+  {
+    "OsHint": "WriteNextAliasFromKey"
   },
   {
     "OsHint": "ReadAliasCounter"

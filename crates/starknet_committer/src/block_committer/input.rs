@@ -9,6 +9,7 @@ use starknet_patricia::patricia_merkle_tree::node_data::leaf::{LeafModifications
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
 
+use crate::hash_function::hash::shuffle_key;
 use crate::patricia_merkle_tree::types::{class_hash_into_node_index, CompiledClassHash};
 
 #[cfg(test)]
@@ -46,7 +47,7 @@ pub struct StarknetStorageKey(pub StorageKey);
 
 impl From<&StarknetStorageKey> for NodeIndex {
     fn from(key: &StarknetStorageKey) -> NodeIndex {
-        NodeIndex::from_leaf_felt(&key.0)
+        shuffle_key(*key)
     }
 }
 
