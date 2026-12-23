@@ -10,6 +10,7 @@ scripts/merge_branches.py --src main-v0.13.0
 import argparse
 import json
 import os
+import re
 import subprocess
 import time
 from typing import Dict, List, Optional
@@ -19,6 +20,8 @@ from utils import run_command
 FINAL_BRANCH = "main"
 MERGE_PATHS_FILE = "scripts/merge_paths.json"
 FILES_TO_PRESERVE = {"scripts/parent_branch.txt"}
+# The public starkware-libs/sequencer only mirrors this repo.
+REPO = "starkware-libs/sequencer-dev"
 
 
 def load_merge_paths() -> Dict[str, str]:
@@ -35,14 +38,32 @@ def get_dst_branch(src_branch: str, dst_branch_override: Optional[str]) -> str:
     return load_merge_paths()[src_branch]
 
 
+def get_remote() -> str:
+    """
+    Returns the name of the git remote that points to REPO.
+    """
+    repo_url_suffix = re.compile(rf"[:/]{re.escape(REPO)}(\.git)?/?$")
+    for line in run_command("git remote -v"):
+        # Partial clones append a filter such as `[blob:none]` to the fetch line.
+        name, url, *_ = line.split()
+        if repo_url_suffix.search(url):
+            return name
+    print(
+        f"No git remote points to {REPO}. Add one with "
+        f"`git remote add sequencer-dev https://github.com/{REPO}.git`."
+    )
+    exit(1)
+
+
 def srcdiff(source_branch: str, destination_branch: Optional[str], files: List[str]):
     destination_branch = get_dst_branch(
         src_branch=source_branch, dst_branch_override=destination_branch
     )
+    remote = get_remote()
     files_line = " ".join(files)
     run_command(
-        f"git diff $(git merge-base origin/{source_branch} origin/{destination_branch}) "
-        f"origin/{source_branch} {files_line}"
+        f"git diff $(git merge-base {remote}/{source_branch} {remote}/{destination_branch}) "
+        f"{remote}/{source_branch} {files_line}"
     )
 
 
@@ -50,10 +71,11 @@ def dstdiff(source_branch: str, destination_branch: Optional[str], files: List[s
     destination_branch = get_dst_branch(
         src_branch=source_branch, dst_branch_override=destination_branch
     )
+    remote = get_remote()
     files_line = " ".join(files)
     run_command(
-        f"git diff $(git merge-base origin/{source_branch} origin/{destination_branch}) "
-        f"origin/{destination_branch} {files_line}"
+        f"git diff $(git merge-base {remote}/{source_branch} {remote}/{destination_branch}) "
+        f"{remote}/{destination_branch} {files_line}"
     )
 
 
@@ -91,6 +113,7 @@ def merge_branches(src_branch: str, dst_branch: Optional[str], auto_delete_from_
     If no destination branch is passed, the destination branch is taken from state on repo.
     """
     verify_gh_client_status()
+    remote = get_remote()
     user = os.environ["USER"]
     dst_branch = get_dst_branch(src_branch=src_branch, dst_branch_override=dst_branch)
 
@@ -98,20 +121,20 @@ def merge_branches(src_branch: str, dst_branch: Optional[str], auto_delete_from_
     print(f"Source branch: {src_branch}")
     print(f"Destination branch: {dst_branch}\n")
 
-    run_command("git fetch")
-    run_command(f"git checkout origin/{dst_branch}")
+    run_command(f"git fetch {remote}")
+    run_command(f"git checkout {remote}/{dst_branch}")
     run_command(f"git checkout -b {merge_branch}")
 
     print("Merging...")
     conflictstyle = current_git_conflictstyle()
     run_command("git config merge.conflictstyle diff3")
-    run_command(f"git merge origin/{src_branch}", allow_error=True)
+    run_command(f"git merge {remote}/{src_branch}", allow_error=True)
     if conflictstyle is None:
         run_command("git config --unset merge.conflictstyle")
     else:
         run_command(f"git config merge.conflictstyle {conflictstyle}")
 
-    run_command(f"git checkout origin/{dst_branch} {' '.join(FILES_TO_PRESERVE) }")
+    run_command(f"git checkout {remote}/{dst_branch} {' '.join(FILES_TO_PRESERVE) }")
 
     included_types_as_conflicts = ["UU", "AA", "DU"]
     if auto_delete_from_dst:
@@ -138,17 +161,17 @@ def merge_branches(src_branch: str, dst_branch: Optional[str], auto_delete_from_
         )
 
     print("Pushing...")
-    run_command(f"git push --set-upstream origin {merge_branch}")
-    (merge_base,) = run_command(f"git merge-base origin/{src_branch} origin/{dst_branch}")
+    run_command(f"git push --set-upstream {remote} {merge_branch}")
+    (merge_base,) = run_command(f"git merge-base {remote}/{src_branch} {remote}/{dst_branch}")
 
     print("Creating PR...")
     run_command(
-        f'gh pr create --base {dst_branch} --title "Merge {src_branch} into {dst_branch}" '
-        '--body ""'
+        f"gh pr create --repo {REPO} --base {dst_branch} "
+        f'--title "Merge {src_branch} into {dst_branch}" --body ""'
     )
 
     if len(conflicts) != 0:
-        compare = "https://github.com/starkware-libs/sequencer/compare"
+        compare = f"https://github.com/{REPO}/compare"
         comment_file_path = "/tmp/comment.XXXXXX"
         with open(comment_file_path, "w") as comment_file:
             for conflict in conflicts:
@@ -158,7 +181,7 @@ def merge_branches(src_branch: str, dst_branch: Optional[str], auto_delete_from_
                     f"[Dst]({compare}/{merge_base}..{dst_branch}#diff-{filename_hash}) "
                     f"{conflict}\n"
                 )
-        run_command(f"gh pr comment -F {comment_file_path}")
+        run_command(f"gh pr comment {merge_branch} --repo {REPO} -F {comment_file_path}")
         os.remove(comment_file_path)
 
     os.remove(conflicts_file)
