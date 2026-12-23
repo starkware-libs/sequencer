@@ -30,6 +30,7 @@ pub const SIERRA_GAS: &str = "sierra_gas";
 pub const N_TXS: &str = "n_txs";
 pub const PROVING_GAS: &str = "proving_gas";
 pub const RECEIPT_L2_GAS: &str = "receipt_l2_gas";
+pub const N_STORAGE_POINTS: &str = "n_storage_points";
 
 // Casm hash calculation-related constants.
 pub const CAIRO0_ENTRY_POINT_STRUCT_SIZE: usize = 2;
