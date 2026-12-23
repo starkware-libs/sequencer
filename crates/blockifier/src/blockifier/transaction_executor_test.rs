@@ -14,7 +14,14 @@ use starknet_api::test_utils::invoke::executable_invoke_tx;
 use starknet_api::test_utils::DEFAULT_STRK_L1_GAS_PRICE;
 use starknet_api::transaction::fields::{Fee, ValidResourceBounds};
 use starknet_api::transaction::TransactionVersion;
-use starknet_api::{declare_tx_args, deploy_account_tx_args, felt, invoke_tx_args, nonce};
+use starknet_api::{
+    declare_tx_args,
+    deploy_account_tx_args,
+    felt,
+    invoke_tx_args,
+    nonce,
+    storage_key,
+};
 use starknet_types_core::felt::Felt;
 
 use crate::blockifier::config::TransactionExecutorConfig;
@@ -302,6 +309,48 @@ fn test_bouncing(#[case] initial_bouncer_weights: BouncerWeights, #[case] n_even
         )
         .map_err(|error| panic!("{error:?}: {error}"))
         .unwrap();
+}
+
+/// Executes storage writes and checks the bouncer's storage points: writing a new key (zero to
+/// nonzero) adds 4, writing a key that has a value adds 3, and writing the same key again in the
+/// block adds nothing.
+#[rstest]
+fn test_storage_points_of_executed_writes(block_context: BlockContext) {
+    let TestInitData { mut state, account_address, contract_address, .. } = create_test_init_data(
+        &block_context.chain_info,
+        CairoVersion::Cairo1(RunnableCairo1::Casm),
+    );
+    const WARM_UP_KEY: u32 = 0x1000;
+    const NEW_KEY: u32 = 0x1001;
+    const EXISTING_KEY: u32 = 0x1002;
+    state.state.storage_view.insert((contract_address, storage_key!(EXISTING_KEY)), felt!(7_u8));
+    let block_number_hash_pair =
+        maybe_dummy_block_hash_and_number(block_context.block_info().block_number);
+    let mut tx_executor = TransactionExecutor::pre_process_and_create(
+        state,
+        block_context,
+        block_number_hash_pair,
+        TransactionExecutorConfig::default(),
+    )
+    .unwrap();
+    let mut execute_storage_write = |key: u32, value: u8, nonce: u8| {
+        let calldata =
+            create_calldata(contract_address, "test_storage_write", &[felt!(key), felt!(value)]);
+        let invoke_tx = executable_invoke_tx(invoke_tx_args! {
+            sender_address: account_address,
+            calldata,
+            nonce: nonce!(nonce),
+            resource_bounds: ValidResourceBounds::create_for_testing_no_fee_enforcement(),
+        });
+        tx_executor.execute(&AccountTransaction::new_for_sequencing(invoke_tx).into()).unwrap();
+        tx_executor.bouncer.lock().unwrap().get_bouncer_weights().n_storage_points
+    };
+
+    // The first transaction also writes the block's fee related keys.
+    let n_points_after_warm_up = execute_storage_write(WARM_UP_KEY, 1, 0);
+    assert_eq!(execute_storage_write(NEW_KEY, 1, 1), n_points_after_warm_up + 4);
+    assert_eq!(execute_storage_write(EXISTING_KEY, 8, 2), n_points_after_warm_up + 7);
+    assert_eq!(execute_storage_write(NEW_KEY, 2, 3), n_points_after_warm_up + 7);
 }
 
 #[rstest]

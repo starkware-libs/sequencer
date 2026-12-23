@@ -300,6 +300,14 @@ fn test_summarize(
         ]
         .into_iter()
         .collect(),
+        accessed_contract_addresses: vec![
+            validate_params.storage_address,
+            execute_params.storage_address,
+            fee_transfer_params.storage_address,
+            ContractAddress::default(),
+        ]
+        .into_iter()
+        .collect(),
         l2_to_l1_payload_lengths: vec![
             1;
             validate_params.num_of_messages

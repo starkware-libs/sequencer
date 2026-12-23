@@ -7,7 +7,7 @@ use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
 use itertools::Itertools;
 use serde::Serialize;
 use starknet_api::block::{BlockHash, BlockNumber};
-use starknet_api::core::{ClassHash, ContractAddress, L1Address};
+use starknet_api::core::{ClassHash, ContractAddress, L1Address, BLOCK_HASH_TABLE_ADDRESS};
 use starknet_api::execution_resources::{GasAmount, GasVector};
 use starknet_api::state::StorageKey;
 use starknet_api::transaction::fields::GasVectorComputationMode;
@@ -26,6 +26,10 @@ use crate::execution::syscalls::vm_syscall_utils::SyscallUsageMap;
 use crate::state::cached_state::StorageEntry;
 use crate::transaction::objects::ExecutionResourcesTraits;
 use crate::utils::u64_from_usize;
+
+#[cfg(test)]
+#[path = "call_info_test.rs"]
+mod call_info_test;
 
 #[cfg_attr(feature = "transaction_serde", derive(serde::Deserialize))]
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
@@ -173,6 +177,7 @@ pub struct ExecutionSummary {
     pub charged_resources: ChargedResources,
     pub executed_class_hashes: HashSet<ClassHash>,
     pub visited_storage_entries: HashSet<StorageEntry>,
+    pub accessed_contract_addresses: HashSet<ContractAddress>,
     pub l2_to_l1_payload_lengths: Vec<usize>,
     pub event_summary: EventSummary,
     pub call_summary: CallSummary,
@@ -185,6 +190,7 @@ impl Add for ExecutionSummary {
         self.charged_resources += &other.charged_resources;
         self.executed_class_hashes.extend(other.executed_class_hashes);
         self.visited_storage_entries.extend(other.visited_storage_entries);
+        self.accessed_contract_addresses.extend(other.accessed_contract_addresses);
         self.l2_to_l1_payload_lengths.extend(other.l2_to_l1_payload_lengths);
         self.event_summary += other.event_summary;
         self.call_summary += other.call_summary;
@@ -506,6 +512,7 @@ impl CallInfo {
     pub fn summarize(&self, versioned_constants: &VersionedConstants) -> ExecutionSummary {
         let mut executed_class_hashes: HashSet<ClassHash> = HashSet::new();
         let mut visited_storage_entries: HashSet<StorageEntry> = HashSet::new();
+        let mut accessed_contract_addresses: HashSet<ContractAddress> = HashSet::new();
         let mut event_summary = EventSummary::default();
         let mut l2_to_l1_payload_lengths = Vec::new();
         let mut call_summary = CallSummary::default();
@@ -518,6 +525,8 @@ impl CallInfo {
 
             // Storage entries.
             visited_storage_entries.extend(call_info.get_visited_storage_entries());
+
+            accessed_contract_addresses.extend(call_info.get_visited_contract_addresses());
 
             // Messages.
             l2_to_l1_payload_lengths.extend(
@@ -553,6 +562,7 @@ impl CallInfo {
             },
             executed_class_hashes,
             visited_storage_entries,
+            accessed_contract_addresses,
             l2_to_l1_payload_lengths,
             event_summary,
             call_summary,
@@ -577,12 +587,22 @@ impl CallInfo {
         })
     }
 
+    /// Storage-trie leaves the OS needs to replay this call: the keys accessed in the call's own
+    /// storage, and a `(BLOCK_HASH_TABLE_ADDRESS, block_number)` entry for each block number
+    /// queried via `get_block_hash`. Inner calls are not traversed — use `CallInfo::iter` to walk
+    /// the tree.
     pub fn get_visited_storage_entries(&self) -> impl Iterator<Item = StorageEntry> + '_ {
         let storage_address = self.call.storage_address;
+        let block_hash_entries = self
+            .storage_access_tracker
+            .accessed_blocks
+            .iter()
+            .map(|block_number| (BLOCK_HASH_TABLE_ADDRESS, StorageKey::from(block_number.0)));
         self.storage_access_tracker
             .accessed_storage_keys
             .iter()
             .map(move |key| (storage_address, *key))
+            .chain(block_hash_entries)
     }
 
     /// Contract addresses whose contracts-trie leaf the OS needs to replay this call: the call's

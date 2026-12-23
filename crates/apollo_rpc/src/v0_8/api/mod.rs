@@ -65,7 +65,7 @@ use super::transaction::{
 use super::write_api_result::{AddDeclareOkResult, AddDeployAccountOkResult, AddInvokeOkResult};
 use crate::api::{BlockId, CallRequest};
 use crate::syncing_state::SyncingState;
-use crate::{internal_server_error, ContinuationTokenAsStruct};
+use crate::{internal_server_error, internal_server_error_with_msg, ContinuationTokenAsStruct};
 
 pub mod api_impl;
 #[cfg(test)]
@@ -668,17 +668,26 @@ pub(crate) fn execution_error_to_error_object_owned(err: ExecutionError) -> Erro
     }
 }
 
+pub(crate) const MAX_DECOMPRESSED_PROGRAM_SIZE: u64 = 16 * 1024 * 1024;
+
 pub(crate) fn decompress_program(
     base64_compressed_program: &String,
 ) -> Result<Program, ErrorObjectOwned> {
-    base64::decode(base64_compressed_program).map_err(internal_server_error)?;
     let compressed_data =
         base64::decode(base64_compressed_program).map_err(internal_server_error)?;
-    // TODO(dan): add time and size limits.
-    let mut decoder = GzDecoder::new(compressed_data.as_slice());
+    let mut decoder =
+        GzDecoder::new(compressed_data.as_slice()).take(MAX_DECOMPRESSED_PROGRAM_SIZE);
     let mut decompressed = Vec::new();
     decoder.read_to_end(&mut decompressed).map_err(internal_server_error)?;
-    serde_json::from_reader(decompressed.as_slice()).map_err(internal_server_error)
+    // `take` stops at the limit, so a byte left in the decoder means the program is larger.
+    let exceeds_size_limit =
+        decoder.into_inner().read(&mut [0]).map_err(internal_server_error)? > 0;
+    if exceeds_size_limit {
+        return Err(internal_server_error_with_msg(format!(
+            "The decompressed program exceeds {MAX_DECOMPRESSED_PROGRAM_SIZE} bytes."
+        )));
+    }
+    serde_json::from_slice(&decompressed).map_err(internal_server_error)
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Eq, PartialEq)]
