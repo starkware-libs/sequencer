@@ -23,7 +23,6 @@ use crate::transaction_converter::{
     TransactionConverter,
     TransactionConverterError,
     TransactionConverterTrait,
-    VerificationHandle,
     VerifyAndStoreProofTask,
 };
 
@@ -55,16 +54,6 @@ fn create_transaction_converter(
         Arc::new(mock_proof_manager_client),
         CHAIN_ID_FOR_TESTS.clone(),
     )
-}
-
-async fn await_verification_handle(verification_handle: Option<VerificationHandle>) {
-    if let Some(handle) = verification_handle {
-        handle
-            .verification_task
-            .await
-            .expect("verification task panicked")
-            .expect("proof verification failed");
-    }
 }
 
 async fn await_verify_and_store_proof_task(task: Option<VerifyAndStoreProofTask>) {
@@ -136,10 +125,16 @@ async fn test_proof_verification_called_for_invoke_v3_with_proof_facts(
 
     let transaction_converter = create_transaction_converter(mock_proof_manager_client);
 
-    let (_internal_tx, verification_handle) =
+    let (_internal_tx, proof_data) =
         transaction_converter.convert_rpc_tx_to_internal_rpc_tx(invoke_tx).await.unwrap();
+    assert_eq!(proof_data, Some((proof_facts.clone(), proof.clone())));
 
-    await_verification_handle(verification_handle).await;
+    transaction_converter
+        .spawn_proof_verification(proof_facts, proof)
+        .verification_task
+        .await
+        .expect("verification task panicked")
+        .expect("proof verification failed");
 }
 
 #[rstest]
@@ -151,10 +146,10 @@ async fn test_proof_verification_skipped_for_invoke_v3_without_proof_facts() {
     let mock_proof_manager_client = MockProofManagerClient::new();
     let transaction_converter = create_transaction_converter(mock_proof_manager_client);
 
-    let (_internal_tx, verification_handle) =
+    let (_internal_tx, proof_data) =
         transaction_converter.convert_rpc_tx_to_internal_rpc_tx(invoke_tx).await.unwrap();
 
-    assert!(verification_handle.is_none());
+    assert!(proof_data.is_none());
 }
 
 #[rstest]
@@ -205,14 +200,7 @@ async fn test_convert_internal_rpc_tx_to_rpc_tx_with_proof(proof_facts: ProofFac
 
     let mut mock_proof_manager_client = MockProofManagerClient::new();
 
-    // Step 1 (RPC → Internal): Converter checks if proof exists.
-    mock_proof_manager_client
-        .expect_contains_proof()
-        .once()
-        .with(eq(proof_facts.clone()))
-        .return_once(|_| Ok(false));
-
-    // Step 2 (Internal → RPC): Converter retrieves the proof to reconstruct the RPC tx.
+    // Internal → RPC: Converter retrieves the proof to reconstruct the RPC tx.
     mock_proof_manager_client
         .expect_get_proof()
         .once()
@@ -221,10 +209,8 @@ async fn test_convert_internal_rpc_tx_to_rpc_tx_with_proof(proof_facts: ProofFac
 
     let transaction_converter = create_transaction_converter(mock_proof_manager_client);
 
-    let (internal_tx, verification_handle) =
+    let (internal_tx, _proof_data) =
         transaction_converter.convert_rpc_tx_to_internal_rpc_tx(rpc_tx.clone()).await.unwrap();
-
-    await_verification_handle(verification_handle).await;
 
     let rpc_tx_from_internal =
         transaction_converter.convert_internal_rpc_tx_to_rpc_tx(internal_tx).await.unwrap();
@@ -254,9 +240,9 @@ async fn test_internal_rpc_to_rpc_in_echonet_mode_skips_proof_manager_lookup(
     )
     .with_behavior_mode(BehaviorMode::Echonet);
 
-    let (internal_tx, verification_handle) =
+    let (internal_tx, proof_data) =
         transaction_converter.convert_rpc_tx_to_internal_rpc_tx(rpc_tx).await.unwrap();
-    assert!(verification_handle.is_none(), "echonet must not spawn proof verification");
+    assert!(proof_data.is_none(), "echonet must not return proof data to verify");
 
     let rpc_tx_from_internal =
         transaction_converter.convert_internal_rpc_tx_to_rpc_tx(internal_tx).await.unwrap();
