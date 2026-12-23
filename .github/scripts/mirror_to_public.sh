@@ -4,7 +4,7 @@
 # Only ever moves forward: no force, no deletes. Feature branches are never published, nor are the
 # release tags cut from them, which are only counted in the report. The exception is
 # PRIVACY-X.Y.Z-RC.N: pushing such a tag on a feature branch publishes the tag and the code under
-# it, once the tag has waited for the delay. The public transaction prover image is built from it.
+# it, once the tag has waited for the delay. publish_images.sh then publishes its image.
 # Any other PRIVACY-* tag is internal and never published.
 # Run by .github/workflows/mirror_to_public.yml from a full clone. Tested by
 # mirror_to_public_test.sh. Based on starknet-l1's publish.sh.
@@ -36,7 +36,7 @@ REFS="$RUNNER_TEMP/refs.txt"
 BRANCH_RE='^main(-v[0-9]+\.[0-9]+\.[0-9]+)?$'
 TAG_RE='^(v[0-9]|APOLLO-|PRIVACY-[0-9]+\.[0-9]+\.[0-9]+-RC\.[0-9]+$)'
 # Runs on every push of a PRIVACY-* tag.
-PROVER_WORKFLOW=starknet_transaction_prover_docker_publish.yml
+PROVER_WORKFLOW=starknet_transaction_prover_private_build.yml
 
 # Printed on one line, since a printed line that starts with `::` is a command to the runner.
 DELAY_SHOWN=$(printf '%s' "$DELAY" | tr '\r\n' '  ')
@@ -267,9 +267,8 @@ report "Release tags held back (still waiting, or not PRIVACY and on a feature b
 cat "$REFS"
 
 # No force: the server refuses anything that is not a fast-forward. Branches go first. Tags follow
-# three at a time: GitHub starts no workflow for a push of more than three tags, and the public
-# repository builds the transaction prover image on a release tag. If a push fails, the next run
-# publishes the rest.
+# three at a time: GitHub starts no workflow for a push of more than three tags, should the public
+# repository run any on a release tag again. If a push fails, the next run publishes the rest.
 args=(--atomic)
 [ "$DRY_RUN" != true ] || args+=(--dry-run)
 [ ${#push[@]} -eq 0 ] || public_git push "${args[@]}" "$PUBLIC_URL" "${push[@]}"

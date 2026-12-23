@@ -1,0 +1,142 @@
+name: Publish-Images
+
+# Copies the sequencer, blockifier-reexecution and transaction-prover images of release tags from
+# the private registry to the public one (.github/scripts/publish_images.sh).
+#
+# After every Mirror-To-Public run, it copies the images whose tag the public repository has, on the
+# commit that the image was built from. They wait as long as their code: the mirror's delay decides
+# both. Each run picks up whatever an earlier one missed.
+#
+# A run by hand is the override. It publishes the release tags and images it is given even if their
+# code is not public yet, once another person has approved it. It does not publish the code; for
+# that, run Mirror-To-Public by hand.
+#
+# Configuration, in the repository's settings: two environments, both limited to main.
+# `public-mirror` is for runs after the mirror and for dry runs. `public-images-manual` has required
+# reviewers, does not let people approve their own runs, and does not let admins bypass that. Each
+# has the secrets PUBLIC_IMAGES_TOKEN (a classic token with write:packages, of a bot account that
+# can write only these packages) and SLACK_BOT_TOKEN. Nothing else can write the public packages.
+on:
+  workflow_run:
+    workflows: [Mirror-To-Public]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Release tags, separated by spaces. Their code does not have to be public yet."
+        type: string
+        required: true
+      sequencer:
+        description: "Publish the sequencer image."
+        type: boolean
+        default: false
+      blockifier_reexecution:
+        description: "Publish the blockifier-reexecution image."
+        type: boolean
+        default: false
+      transaction_prover:
+        description: "Publish the transaction-prover image."
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run: check the tags and images, copy nothing. Needs no approval."
+        type: boolean
+        default: true
+
+# Whoever approves a run by hand sees what it publishes.
+run-name: >-
+  ${{ github.event_name != 'workflow_dispatch' && 'Publish-Images'
+  || format('{0}Publish {1}:{2}{3}{4}', inputs.dry_run && '[DRY RUN] ' || '', inputs.tags,
+  inputs.sequencer && ' sequencer' || '',
+  inputs.blockifier_reexecution && ' blockifier-reexecution' || '',
+  inputs.transaction_prover && ' transaction-prover' || '') }}
+
+# Each run by hand has its own group, so one that waits for approval does not hold up or cancel
+# another. Two at once would at worst copy the same image twice.
+concurrency:
+  group: >-
+    publish-images-${{ github.event_name == 'workflow_dispatch' && github.run_id
+    || 'after-mirror' }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  GCP_PROJECT_ID: starkware-private-registry
+  GCP_WIF_PROVIDER: "projects/240412384901/locations/global/workloadIdentityPools/\
+    github-federation/providers/github"
+
+jobs:
+  publish:
+    # This file is published too; the public repository's copy must do nothing.
+    if: >-
+      github.repository == 'starkware-libs/sequencer-dev'
+      && (github.event_name == 'workflow_dispatch' || vars.MIRROR_ENABLED == 'true')
+    runs-on: namespace-profile-small-ubuntu-24-04-amd64
+    timeout-minutes: 30
+    environment: >-
+      ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run
+      && 'public-images-manual' || 'public-mirror' }}
+    permissions:
+      contents: read
+      id-token: write # Direct Workload Identity Federation to the private registry (no keys).
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4
+        if: ${{ !inputs.dry_run }}
+        with:
+          registry: ghcr.io
+          username: starkware-libs # The token alone decides who this is.
+          password: ${{ secrets.PUBLIC_IMAGES_TOKEN }}
+
+      # Last before the copy: these credentials expire after ~5 minutes. If they do, the next run
+      # copies the rest.
+      - name: Authenticate to Google Cloud
+        id: gcp-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4
+        with:
+          registry: us-central1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.auth_token }}
+
+      - name: Publish
+        id: publish
+        env:
+          PUBLIC_GIT_URL: https://github.com/starkware-libs/sequencer.git
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE_TOKEN: ${{ steps.gcp-auth.outputs.auth_token }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          ONLY_TAGS: ${{ inputs.tags }}
+          ONLY_IMAGES: >-
+            ${{ inputs.sequencer && 'sequencer' || '' }}
+            ${{ inputs.blockifier_reexecution && 'blockifier-reexecution' || '' }}
+            ${{ inputs.transaction_prover && 'transaction-prover' || '' }}
+        run: |
+          export DEV_GIT_URL="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          .github/scripts/publish_images.sh
+
+      - name: Post to Slack
+        # Quiet when there was nothing to do.
+        if: always() && steps.publish.outputs.status != 'up_to_date'
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.MIRROR_SLACK_CHANNEL }}
+          STATUS: ${{ steps.publish.outputs.status || 'failed' }}
+          MODE: >-
+            images, ${{ github.event_name == 'workflow_dispatch'
+            && format('run by {0}', github.triggering_actor) || 'after the mirror' }}
+          COUNT: ${{ steps.publish.outputs.count }}
+          PUBLIC_REPO: ghcr.io/starkware-libs
+        run: |
+          export RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          .github/scripts/mirror_to_public_notify.sh

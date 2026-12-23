@@ -1,0 +1,131 @@
+name: Starknet-Transaction-Prover-Private-Build
+
+# Builds the transaction prover image into the private registry on every release tag.
+# publish_images.yml, on main, copies it to the public registry once the mirror has published the
+# tag.
+#
+# This replaces starknet_transaction_prover_docker_publish.yml, which pushes straight to the public
+# registry. Older branches still have that file, so it is disabled in this repository's Actions
+# settings. Do not reuse its name.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
+      - "APOLLO-*"
+      - "PRIVACY-*"
+
+permissions:
+  contents: read
+  # Direct Workload Identity Federation to the private Artifact Registry (no keys).
+  id-token: write
+
+env:
+  REGISTRY: us-central1-docker.pkg.dev
+  IMAGE: us-central1-docker.pkg.dev/starkware-private-registry/sequencer/transaction-prover
+  GCP_PROJECT_ID: starkware-private-registry
+  GCP_WIF_PROVIDER: "projects/240412384901/locations/global/workloadIdentityPools/\
+    github-federation/providers/github"
+
+jobs:
+  build:
+    if: github.repository == 'starkware-libs/sequencer-dev'
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: namespace-profile-small-ubuntu-24-04-amd64
+            target_cpu: znver5
+          - arch: arm64
+            runner: namespace-profile-small-ubuntu-24-04-arm64
+            target_cpu: neoverse-v2
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      # The image becomes public, so its labels name the public repository.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,enable=${{ github.event_name == 'push' }},value={{tag}}
+            type=raw,enable=${{ github.event_name == 'workflow_dispatch' }},value=test-{{sha}}
+          labels: |
+            org.opencontainers.image.title=transaction-prover
+            org.opencontainers.image.description=Proves single Starknet transactions over JSON-RPC
+            org.opencontainers.image.url=https://github.com/starkware-libs/sequencer
+            org.opencontainers.image.source=https://github.com/starkware-libs/sequencer
+
+      # Build, then authenticate, then push: Direct WIF credentials expire after ~5 minutes,
+      # shorter than this build (see sequencer_docker-publish.yml).
+      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: .
+          file: crates/starknet_transaction_prover/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            TARGET_CPU=${{ matrix.target_cpu }}
+            GIT_SHA=${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Named by commit, so release tags on one commit share the image.
+          tags: ${{ env.IMAGE }}:${{ github.sha }}-${{ matrix.arch }}
+          push: false
+          load: true
+          # Provenance would name this repository and its workflow run in a public image.
+          provenance: false
+
+      - name: Authenticate to Google Cloud
+        id: gcp-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.auth_token }}
+
+      # Tags are immutable. If this commit's image is already there (a rerun, or another release tag
+      # on the commit), the push is refused and the existing image is used.
+      - name: Push
+        env:
+          ARCH_IMAGE: ${{ env.IMAGE }}:${{ github.sha }}-${{ matrix.arch }}
+        run: |
+          docker push "$ARCH_IMAGE" || docker buildx imagetools inspect "$ARCH_IMAGE"
+
+  merge:
+    if: github.repository == 'starkware-libs/sequencer-dev'
+    name: Merge manifests
+    needs: build
+    runs-on: namespace-profile-small-ubuntu-24-04-amd64
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate to Google Cloud
+        id: gcp-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+
+      - uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.auth_token }}
+
+      # The image's tag is the git tag. publish_images.sh relies on it. A rerun creates the
+      # same manifest again, which an immutable tag accepts.
+      - name: Create multi-arch manifest
+        env:
+          TAG: >-
+            ${{ github.event_name == 'push' && github.ref_name || format('test-{0}', github.sha) }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$TAG" \
+            "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"

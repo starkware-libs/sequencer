@@ -65,6 +65,12 @@ jobs:
             type=sha,prefix=,format=short,enable=${{ github.event_name == 'push' }}
             # Manual workflow dispatch.
             type=raw,value={{branch}}{{tag}}-{{sha}}-${{ env.MANUAL_ID }},enable=${{ env.MANUAL }}
+          # A release's image becomes public (publish_images.yml, on main), so its labels name the
+          # public repository.
+          labels: |
+            org.opencontainers.image.title=sequencer
+            org.opencontainers.image.url=https://github.com/starkware-libs/sequencer
+            org.opencontainers.image.source=https://github.com/starkware-libs/sequencer
 
       # Build WITHOUT pushing, then authenticate, then push.
       # Direct WIF credentials expire after ~5 minutes (GitHub OIDC limit) and this Rust release
@@ -78,6 +84,8 @@ jobs:
           file: deployments/images/sequencer/Dockerfile
           push: false
           load: true
+          # Provenance would name this repository and its workflow run in a public image.
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: BUILD_MODE=${{ inputs.build_mode || 'release' }}

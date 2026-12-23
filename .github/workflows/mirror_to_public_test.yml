@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/scripts/mirror_to_public*"
       - ".github/workflows/mirror_to_public*"
+      - ".github/scripts/publish_images*"
+      - ".github/workflows/publish_images*"
 
 permissions:
   contents: read
@@ -19,3 +21,4 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/scripts/mirror_to_public_test.sh
+      - run: .github/scripts/publish_images_test.sh
