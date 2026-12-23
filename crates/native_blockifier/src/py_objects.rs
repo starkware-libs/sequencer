@@ -162,6 +162,8 @@ fn hash_map_into_bouncer_weights(
                 panic!("Failed to convert 'receipt_l2_gas' into GasAmount: {err}.")
             }),
     );
+    // The storage points limit is optional: when absent, it is unlimited.
+    let n_storage_points = data.remove(constants::N_STORAGE_POINTS).unwrap_or(usize::MAX);
 
     assert!(
         data.is_empty(),
@@ -178,6 +180,7 @@ fn hash_map_into_bouncer_weights(
         sierra_gas,
         proving_gas,
         receipt_l2_gas,
+        n_storage_points,
     })
 }
 
