@@ -1,6 +1,11 @@
 from starkware.cairo.common.cairo_builtins import HashBuiltin
 from starkware.cairo.common.dict_access import DictAccess
+from starkware.cairo.common.patricia import patricia_update_constants_new
 from starkware.starknet.core.os.state.blake_as_hash import blake_hash2, verify_blake_hash_entries
+from starkware.starknet.core.os.state.patricia_with_blake import (
+    patricia_update_read_optimized,
+    patricia_update_using_update_constants,
+)
 from starkware.starknet.core.os.state.storage_leaf_index import (
     storage_key_to_leaf_index,
     storage_updates_sorted_by_leaf_index,
@@ -25,4 +30,33 @@ func storage_updates_sorted_by_leaf_index_test{range_check_ptr}(
 ) -> (sorted_updates: DictAccess*) {
     let sorted_updates = storage_updates_sorted_by_leaf_index(n_updates=n_updates, updates=updates);
     return (sorted_updates=sorted_updates);
+}
+
+func patricia_update_test{range_check_ptr}(
+    is_read_optimized: felt,
+    n_updates: felt,
+    update_ptr: DictAccess*,
+    height: felt,
+    prev_root: felt,
+    new_root: felt,
+) {
+    let (patricia_update_constants) = patricia_update_constants_new();
+    if (is_read_optimized != 0) {
+        return patricia_update_read_optimized(
+            patricia_update_constants=patricia_update_constants,
+            update_ptr=update_ptr,
+            n_updates=n_updates,
+            height=height,
+            prev_root=prev_root,
+            new_root=new_root,
+        );
+    }
+    return patricia_update_using_update_constants(
+        patricia_update_constants=patricia_update_constants,
+        update_ptr=update_ptr,
+        n_updates=n_updates,
+        height=height,
+        prev_root=prev_root,
+        new_root=new_root,
+    );
 }
