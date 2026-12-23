@@ -7,7 +7,8 @@
     "sierra_gas": 5000000000,
     "n_txs": 600,
     "proving_gas": 5000000000,
-    "receipt_l2_gas": 5800000000
+    "receipt_l2_gas": 5800000000,
+    "n_storage_points": 6000
   },
   "builtin_instance_limits": {
     "pedersen": 2000000,
