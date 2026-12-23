@@ -8,6 +8,7 @@ on:
 
 jobs:
   stale:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     name: 🧹 Clean up stale issues and PRs
     runs-on: namespace-profile-small-ubuntu-24-04-amd64
     steps:

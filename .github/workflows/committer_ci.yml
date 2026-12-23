@@ -52,6 +52,7 @@ concurrency:
 jobs:
   # https://graphite.com/docs/stacking-and-ci
   optimize_ci:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -66,7 +67,9 @@ jobs:
   run-regression-tests:
     runs-on: namespace-profile-medium-ubuntu-24-04-amd64
     needs: optimize_ci
-    if: ${{ github.event_name == 'pull_request' && needs.optimize_ci.outputs.skip == 'false' }}
+    if: >-
+      github.repository == 'starkware-libs/sequencer-dev'
+      && github.event_name == 'pull_request' && needs.optimize_ci.outputs.skip == 'false'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -111,7 +114,10 @@ jobs:
     runs-on: namespace-profile-medium-ubuntu-24-04-amd64
     needs: optimize_ci
     # Skip benchmarking if explicitly requested in the PR title.
-    if: ${{ !contains(github.event.pull_request.title, '(SKIP COMMITTER BENCH)') && (github.event_name != 'pull_request' || needs.optimize_ci.outputs.skip == 'false') }}
+    if: >-
+      github.repository == 'starkware-libs/sequencer-dev'
+      && !contains(github.event.pull_request.title, '(SKIP COMMITTER BENCH)')
+      && (github.event_name != 'pull_request' || needs.optimize_ci.outputs.skip == 'false')
     timeout-minutes: 60
     permissions:
       contents: write # Required for pushing to gh-pages on push events.

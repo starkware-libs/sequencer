@@ -19,30 +19,30 @@ on:
 
 permissions:
   contents: read
-  packages: write
+  # Direct Workload Identity Federation to the private Artifact Registry (no keys).
+  id-token: write
 
 env:
-  REGISTRY: ghcr.io
-  REPO_NAME: ${{ github.repository }}
+  # Private registry (starkware-private-registry/sequencer). The old public
+  # ghcr.io/starkware-libs/sequencer/sequencer tags stay as they are and are no longer written.
+  REGISTRY: us-central1-docker.pkg.dev
+  IMAGE: us-central1-docker.pkg.dev/starkware-private-registry/sequencer/sequencer
+  GCP_PROJECT_ID: starkware-private-registry
+  GCP_WIF_PROVIDER: "projects/240412384901/locations/global/workloadIdentityPools/\
+    github-federation/providers/github"
   RUSTFLAGS: "-D warnings"
+  # Manual builds only: build mode + run number keep repeat builds of one commit unique.
+  MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+  MANUAL_ID: ${{ inputs.build_mode || 'release' }}-${{ github.run_number }}
 
 jobs:
   docker-build-push:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     runs-on: namespace-profile-small-ubuntu-24-04-amd64
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      # Login to a Docker registry except on PR
-      # https://github.com/docker/login-action
-      - name: Login to registry ${{ env.REGISTRY }}
-        uses: docker/login-action@f4ef78c080cd8ba55a85445d5b36e214a81df20a # v2.1.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-          logout: true
 
       # Extract metadata (tags, labels) for Docker
       # https://github.com/docker/metadata-action
@@ -50,27 +50,69 @@ jobs:
         id: meta
         uses: docker/metadata-action@57396166ad8aefe6098280995947635806a0e6ea # v4.1.1
         with:
-          images: ${{ env.REGISTRY }}/${{ env.REPO_NAME }}/sequencer
+          images: ${{ env.IMAGE }}
+          # Tags in the registry are immutable, so never emit a moving tag (latest, X.Y).
+          flavor: |
+            latest=false
           tags: |
-            # Tag-based releases
-            type=raw,enable=${{ startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }},value={{tag}}
-            type=semver,pattern={{raw}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            # Tag-based releases. Tag pushes only: a manual (e.g. debug) build started from a
+            # release tag must not claim that immutable tag.
+            type=raw,enable=${{ github.event_name == 'push' }},value={{tag}}
+            type=semver,pattern={{raw}},enable=${{ github.event_name == 'push' }}
+            type=semver,pattern={{version}},enable=${{ github.event_name == 'push' }}
             # Commit-hash tag: published on every tag push, lets downstream consumers
             # pin to a specific commit without needing to chase the human-readable tag.
-            type=sha,prefix=,format=short,enable=${{ startsWith(github.ref, 'refs/tags/') && 'true' || 'false' }}
-            # Manual workflow dispatch
-            type=raw,value={{branch}}{{tag}}-{{sha}},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=sha,prefix=,format=short,enable=${{ github.event_name == 'push' }}
+            # Manual workflow dispatch.
+            type=raw,value={{branch}}{{tag}}-{{sha}}-${{ env.MANUAL_ID }},enable=${{ env.MANUAL }}
 
-      # Build and push Docker image with Buildx
+      # Build WITHOUT pushing, then authenticate, then push.
+      # Direct WIF credentials expire after ~5 minutes (GitHub OIDC limit) and this Rust release
+      # build takes far longer, so logging in before the build would 401 at push time.
+      # Same pattern as starkware-libs/offmarket release-image-ar.yml.
       # https://github.com/docker/build-push-action
-      - name: Build and push Docker image
+      - name: Build Docker image
         uses: docker/build-push-action@ca877d9245402d1537745e0e356eab47c3520991 # v6.13.0
         with:
           context: .
           file: deployments/images/sequencer/Dockerfile
-          push: true
+          push: false
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: BUILD_MODE=${{ inputs.build_mode || 'release' }}
+
+      - name: Authenticate to Google Cloud
+        id: gcp-auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+
+      - name: Login to registry ${{ env.REGISTRY }}
+        uses: docker/login-action@f4ef78c080cd8ba55a85445d5b36e214a81df20a # v2.1.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          # auth_token is the Direct WIF output; access_token is empty without a service_account.
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.auth_token }}
+          logout: true
+
+      - name: Push Docker image
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          # Tags are immutable. An existing tag is kept if its image was built from this commit: a
+          # rerun after a partial push, or the short-sha tag that two release tags share. A tag
+          # taken by another commit fails the job.
+          while read -r tag; do
+            if [ -z "$tag" ]; then continue; fi
+            built_from=$(docker buildx imagetools inspect "$tag" --format '{{json .Image}}' \
+              2> /dev/null | jq -r '.config.Labels["org.opencontainers.image.revision"]') || true
+            if [ "$built_from" = "$GITHUB_SHA" ]; then
+              echo "::notice::$tag already exists for this commit, keeping the existing image"
+              continue
+            fi
+            docker push "$tag"
+          done <<< "$TAGS"

@@ -8,6 +8,8 @@ on:
       - "APOLLO-*"
       - "PRIVACY-*"
 
+# This image is public, so only the public repository builds it: the mirror pushes a release tag
+# there once the tagged code is public.
 permissions:
   contents: read
   packages: write
@@ -18,6 +20,7 @@ env:
 
 jobs:
   build:
+    if: github.repository == 'starkware-libs/sequencer'
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -76,6 +79,7 @@ jobs:
           retention-days: 1
 
   merge:
+    if: github.repository == 'starkware-libs/sequencer'
     name: Merge manifests
     runs-on: namespace-profile-small-ubuntu-24-04-amd64
     needs: build

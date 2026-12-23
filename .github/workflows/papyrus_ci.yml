@@ -45,6 +45,11 @@ jobs:
   random-table-test:
     runs-on: namespace-profile-medium-ubuntu-24-04-amd64
     timeout-minutes: 60
+    # paths-filter lists the pull request's files through the API, which a private repository only
+    # allows with pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # run this job only if the path 'crates/apollo_storage/src/db/**' is changed, because it takes around 2 minutes.
