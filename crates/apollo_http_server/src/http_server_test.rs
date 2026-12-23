@@ -475,3 +475,38 @@ async fn zstd_decompressed_request_too_large() {
 
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }
+
+/// Returns a transaction body nested `num_raw_value_levels` deep through serde_json's raw-value
+/// object: an object with the single key `$serde_json::private::RawValue`, whose string value is
+/// JSON text. Each level also nests arrays up to just below serde_json's depth limit.
+fn deeply_nested_raw_value_tx_body(num_raw_value_levels: usize) -> String {
+    const RAW_VALUE_TOKEN: &str = "$serde_json::private::RawValue";
+    const NUM_ARRAYS_PER_LEVEL: usize = 124;
+
+    let mut nested_json = "1".to_string();
+    for _ in 0..num_raw_value_levels {
+        // Unicode escapes do not grow when escaped again at the next level.
+        let escaped_nested_json = nested_json.replace('\\', "\\u005c").replace('"', "\\u0022");
+        nested_json = format!(
+            "{}{{\"{RAW_VALUE_TOKEN}\":\"{escaped_nested_json}\"}}{}",
+            "[".repeat(NUM_ARRAYS_PER_LEVEL),
+            "]".repeat(NUM_ARRAYS_PER_LEVEL)
+        );
+    }
+    format!("{{\"version\":\"0x3\",\"nested_field\":{nested_json}}}")
+}
+
+/// Parsing such a body into a `serde_json::Value` recurses once per raw-value level, which
+/// overflows the stack; the server must reject the body without doing so.
+#[tokio::test]
+async fn deeply_nested_raw_value_tx_is_rejected() {
+    const NUM_RAW_VALUE_LEVELS: usize = 200;
+
+    let http_client = HttpClientServerSetupBuilder::new(unique_u16!()).build().await;
+
+    let response = http_client
+        .add_tx_with_raw_body(deeply_nested_raw_value_tx_body(NUM_RAW_VALUE_LEVELS))
+        .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
