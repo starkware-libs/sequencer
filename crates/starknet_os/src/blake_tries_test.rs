@@ -94,6 +94,31 @@ fn test_storage_key_to_leaf_index(#[case] key: Felt) {
 }
 
 #[rstest]
+#[case::canonical(Felt::from(1_u64 << 63), [1 << 31, 0, 0, 0, 0, 0, 1 << 31, 0], true)]
+#[case::small_key_in_8_words(Felt::from(7_u8), [1 << 31, 0, 0, 0, 0, 0, 0, 7], false)]
+#[case::key_of_252_bits(Felt::TWO.pow(251_u8), [(1 << 31) + (1 << 27), 0, 0, 0, 0, 0, 0, 0], false)]
+fn test_assert_canonical_key_encoding(
+    #[case] key: Felt,
+    #[case] words: [u64; 8],
+    #[case] is_valid: bool,
+) {
+    let words = words.map(|word| Felt::from(word).into()).to_vec();
+    let args = [key.into(), 8.into(), EndpointArg::Pointer(PointerArg::Array(words))];
+    let result = run_blake_tries_test_function("assert_canonical_key_encoding_test", &args, &[]);
+    assert_eq!(result.is_ok(), is_valid);
+}
+
+#[rstest]
+#[case::bit_251_is_not_set(Felt::TWO.pow(251_u8) - Felt::ONE, Felt::TWO.pow(251_u8) - Felt::ONE)]
+#[case::only_bit_251(Felt::TWO.pow(251_u8), Felt::ZERO)]
+#[case::largest_felt(Felt::MAX, Felt::MAX - Felt::TWO.pow(251_u8))]
+fn test_low_251_bits(#[case] value: Felt, #[case] expected: Felt) {
+    let return_values =
+        run_blake_tries_test_function("low_251_bits_test", &[value.into()], &[0.into()]);
+    assert_eq!(return_values.unwrap(), vec![EndpointArg::from(expected)]);
+}
+
+#[rstest]
 fn test_storage_key_to_leaf_index_rejects_a_key_of_252_bits(
     #[values(Felt::TWO.pow(251_u8), Felt::MAX)] key: Felt,
 ) {
