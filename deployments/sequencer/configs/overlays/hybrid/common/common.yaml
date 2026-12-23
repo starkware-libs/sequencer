@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/starkware-libs/sequencer/sequencer
+  repository: us-central1-docker.pkg.dev/starkware-private-registry/sequencer/sequencer
   imagePullPolicy: IfNotPresent
 
 config:
