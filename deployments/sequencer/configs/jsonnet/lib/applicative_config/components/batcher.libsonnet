@@ -24,6 +24,7 @@ function(chain_params)
             l1_gas: 4400000,
             message_segment_length: 3700,
             n_events: chain_params.max_events_in_block,
+            n_storage_points: 6000,
             n_txs: 500,
             proving_gas: 5000000000,
             receipt_l2_gas: chain_params.max_receipt_l2_gas_in_block,

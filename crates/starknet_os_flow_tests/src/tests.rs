@@ -1287,7 +1287,7 @@ async fn test_experimental_libfuncs_contract(#[values(true, false)] use_kzg_da: 
         .copied()
         .unwrap_or(0);
     expect![[r#"
-        716
+        722
     "#]]
     .assert_debug_eq(&blakes);
 

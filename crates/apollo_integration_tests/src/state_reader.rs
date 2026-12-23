@@ -22,8 +22,8 @@ use blockifier::context::ChainInfo;
 use blockifier_test_utils::cairo_versions::{CairoVersion, RunnableCairo1};
 use blockifier_test_utils::contracts::FeatureContract;
 use blockifier_test_utils::fee_token_addresses::EXPECTED_STRK_FEE_TOKEN_ADDRESS;
+use blockifier_test_utils::proof_flow::EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT;
 use cairo_lang_starknet_classes::casm_contract_class::CasmContractClass;
-use expect_test::{expect, Expect};
 use indexmap::IndexMap;
 use mempool_test_utils::starknet_api_test_utils::{AccountTransactionGenerator, Contract};
 use starknet_api::abi::abi_utils::get_fee_token_var_address;
@@ -376,13 +376,6 @@ fn initialize_papyrus_test_state(
         initial_state_diff_commitment,
     );
 }
-
-/// Global root that matches the proof flow fixtures.
-/// Any change to this value requires regenerating the proof fixtures by running
-/// `cargo +nightly-2026-01-15 test -p starknet_os_flow_tests --features
-/// starknet_transaction_prover/stwo_proving --release generate_proof_fixtures -- --ignored`.
-pub const EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT: Expect =
-    expect!["0xa5265bb1e3d5b280839f45cdac6f4bd16753817d88fb2b9fb24eeed0bff3f8"];
 
 pub fn integration_test_genesis_global_root() -> GlobalRoot {
     GlobalRoot(Felt::from_hex_unchecked(EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT.data()))
