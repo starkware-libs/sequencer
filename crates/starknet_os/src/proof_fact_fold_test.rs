@@ -7,7 +7,8 @@ use apollo_starknet_os_program::test_programs::{
     PROOF_FACT_FOLD_BYTES,
     VERIFY_PROCESSED_PROOF_TEST_BYTES,
 };
-use cairo_program_runner_lib::{BootloaderHintProcessor, SIMPLE_BOOTLOADER_INPUT};
+use cairo_program_runner_lib::hints::vars::SIMPLE_BOOTLOADER_INPUT;
+use cairo_program_runner_lib::BootloaderHintProcessor;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::relocatable::MaybeRelocatable;

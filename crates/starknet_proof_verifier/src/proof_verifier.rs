@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use apollo_sizeof::SizeOf;
+use privacy_circuit_verify::{verify_recursive_circuit, PrivacyProofOutput};
 use serde::{Deserialize, Serialize};
 use starknet_api::transaction::fields::{Proof, ProofFacts, ProofVersion};
 use starknet_types_core::felt::Felt;
@@ -122,7 +123,7 @@ pub fn reconstruct_output_preimage(
 
 /// Verifies a submitted proof against the proof facts using the circuit verifier.
 ///
-/// The first element of `proof_facts` must be V2, verified via `privacy-circuit-verify-v2`.
+/// The first element of `proof_facts` must be V2, verified via `privacy-circuit-verify`.
 pub fn verify_proof(proof_facts: ProofFacts, proof: Proof) -> Result<(), VerifyProofError> {
     // Reject empty proof payloads before running the verifier.
     if proof.is_empty() {
@@ -130,28 +131,15 @@ pub fn verify_proof(proof_facts: ProofFacts, proof: Proof) -> Result<(), VerifyP
     }
 
     let proof_version_felt = proof_facts.0.first().copied().unwrap_or_default();
-    let proof_version = ProofVersion::try_from(proof_version_felt)
-        .map_err(|()| VerifyProofError::InvalidProofVersion { actual: proof_version_felt })?;
+    if proof_version_felt != ProofVersion::V2.as_felt() {
+        return Err(VerifyProofError::InvalidProofVersion { actual: proof_version_felt });
+    }
 
     let output_preimage = reconstruct_output_preimage(&proof_facts)?;
     // TODO(Avi): Avoid cloning the proof.
     let proof_bytes = proof.0.to_vec();
 
-    match proof_version {
-        // V0 and V1 circuits were removed. Their proof facts are still tolerated by the blockifier,
-        // gated per protocol version, so historical blocks stay replayable.
-        ProofVersion::V0 | ProofVersion::V1 => {
-            return Err(VerifyProofError::InvalidProofVersion { actual: proof_version_felt });
-        }
-        ProofVersion::V2 => {
-            let proof_output = privacy_circuit_verify_v2::PrivacyProofOutput {
-                proof: proof_bytes,
-                output_preimage,
-            };
-            privacy_circuit_verify_v2::verify_recursive_circuit(&proof_output)
-                .map_err(|e| VerifyProofError::Verification(e.to_string()))?;
-        }
-    }
-
-    Ok(())
+    let proof_output = PrivacyProofOutput { proof: proof_bytes, output_preimage };
+    verify_recursive_circuit(&proof_output)
+        .map_err(|e| VerifyProofError::Verification(e.to_string()))
 }
