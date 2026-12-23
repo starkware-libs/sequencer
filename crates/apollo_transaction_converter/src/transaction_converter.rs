@@ -90,10 +90,17 @@ pub trait TransactionConverterTrait: Send + Sync {
         tx: InternalRpcTransaction,
     ) -> TransactionConverterResult<RpcTransaction>;
 
+    /// Returns the proof data (if present) alongside the internal transaction. The proof is not
+    /// verified here; see `spawn_proof_verification`.
     async fn convert_rpc_tx_to_internal_rpc_tx(
         &self,
         tx: RpcTransaction,
-    ) -> TransactionConverterResult<(InternalRpcTransaction, Option<VerificationHandle>)>;
+    ) -> TransactionConverterResult<(InternalRpcTransaction, Option<(ProofFacts, Proof)>)>;
+
+    /// Spawns a verification-only task. Used by the gateway flow, which stores the proof
+    /// separately after all validations pass.
+    fn spawn_proof_verification(&self, proof_facts: ProofFacts, proof: Proof)
+    -> VerificationHandle;
 
     async fn convert_internal_rpc_tx_to_executable_tx(
         &self,
@@ -257,12 +264,23 @@ impl TransactionConverterTrait for TransactionConverter {
     async fn convert_rpc_tx_to_internal_rpc_tx(
         &self,
         tx: RpcTransaction,
-    ) -> TransactionConverterResult<(InternalRpcTransaction, Option<VerificationHandle>)> {
-        let (internal_tx, proof_data) = self.convert_rpc_tx_to_internal(tx).await?;
-        let verification_handle = proof_data
-            .map(|(proof_facts, proof)| self.spawn_proof_verification(proof_facts, proof))
-            .transpose()?;
-        Ok((internal_tx, verification_handle))
+    ) -> TransactionConverterResult<(InternalRpcTransaction, Option<(ProofFacts, Proof)>)> {
+        self.convert_rpc_tx_to_internal(tx).await
+    }
+
+    fn spawn_proof_verification(
+        &self,
+        proof_facts: ProofFacts,
+        proof: Proof,
+    ) -> VerificationHandle {
+        let pmc = self.proof_manager_client.clone();
+        let task_proof_facts = proof_facts.clone();
+        let task_proof = proof.clone();
+        let verification_task = tokio::spawn(async move {
+            Self::run_proof_verification(task_proof_facts, task_proof, pmc).await?;
+            Ok(())
+        });
+        VerificationHandle { proof_facts, proof, verification_task }
     }
 
     async fn convert_internal_rpc_tx_to_executable_tx(
@@ -442,23 +460,6 @@ impl TransactionConverter {
         );
 
         Ok(true)
-    }
-
-    /// Spawns a verification-only task. Used by the gateway flow, which stores the proof
-    /// separately after all validations pass.
-    fn spawn_proof_verification(
-        &self,
-        proof_facts: ProofFacts,
-        proof: Proof,
-    ) -> TransactionConverterResult<VerificationHandle> {
-        let pmc = self.proof_manager_client.clone();
-        let task_proof_facts = proof_facts.clone();
-        let task_proof = proof.clone();
-        let verification_task = tokio::spawn(async move {
-            Self::run_proof_verification(task_proof_facts, task_proof, pmc).await?;
-            Ok(())
-        });
-        Ok(VerificationHandle { proof_facts, proof, verification_task })
     }
 
     /// Spawns a single task that verifies the proof and then stores it in the proof manager.

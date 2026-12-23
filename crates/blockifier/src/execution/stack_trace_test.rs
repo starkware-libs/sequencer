@@ -2,6 +2,7 @@ use assert_matches::assert_matches;
 use blockifier_test_utils::cairo_versions::{CairoVersion, RunnableCairo1};
 use blockifier_test_utils::calldata::create_calldata;
 use blockifier_test_utils::contracts::FeatureContract;
+use cairo_lang_utils::byte_array::BYTE_ARRAY_MAGIC;
 use cairo_vm::types::relocatable::Relocatable;
 use cairo_vm::vm::errors::cairo_run_errors::CairoRunError;
 use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
@@ -21,6 +22,7 @@ use starknet_api::core::{
     Nonce,
 };
 use starknet_api::executable_transaction::{AccountTransaction as Transaction, TransactionType};
+use starknet_api::execution_utils::format_panic_data;
 use starknet_api::transaction::constants::{
     DEPLOY_CONTRACT_FUNCTION_ENTRY_POINT_NAME,
     EXECUTE_ENTRY_POINT_NAME,
@@ -1278,4 +1280,26 @@ fn error_stack_display_handles_utf8_boundary(#[case] cut_point: usize) {
         "trimmed trace is unexpectedly long: {} bytes",
         rendered.len()
     );
+}
+
+/// Only a prefix of the failure reason is formatted; the displayed text must not change.
+#[rstest]
+#[case::long_byte_array(
+    [vec![felt!(BYTE_ARRAY_MAGIC), felt!(1000_u16)], vec![felt!("0x7878"); 1000], vec![felt!(0_u8); 2]]
+        .concat()
+)]
+#[case::magic_pairs([felt!(BYTE_ARRAY_MAGIC), felt!("0xffffffff")].repeat(5_000))]
+fn cairo1_revert_summary_with_failure_reason_above_cap(#[case] panic_data: Vec<Felt>) {
+    let summary = Cairo1RevertSummary {
+        header: Cairo1RevertHeader::Execution,
+        stack: vec![],
+        last_retdata: Retdata(panic_data.clone()),
+    };
+    let untruncated_summary =
+        format!("{}\n{}\n.\n", summary.header, format_panic_data(&panic_data));
+    let truncation_separator = Cairo1RevertSummary::TRUNCATION_SEPARATOR;
+    let expected_summary = untruncated_summary[..TRACE_LENGTH_CAP - truncation_separator.len()]
+        .to_string()
+        + truncation_separator;
+    assert_eq!(summary.to_string(), expected_summary);
 }

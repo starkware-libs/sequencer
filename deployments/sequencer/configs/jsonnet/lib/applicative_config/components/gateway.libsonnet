@@ -32,6 +32,7 @@ function(chain_params)
         },
       },
       max_concurrent_declare_compilations: 40,
+      max_concurrent_proof_verifications: 8,
       proof_archive_writer_config: {
         bucket_name: chain_params.mandatory.proof_archive_bucket_name,
       },
@@ -53,14 +54,15 @@ function(chain_params)
         max_proof_size: 480000,
         max_sierra_version: {
           major: 1,
-          minor: 9,
+          minor: 10,
           patch: 0,
         },
         max_signature_length: 4000,
         min_gas_price: chain_params.min_gas_price,
+        min_proof_size: 50000,
         min_sierra_version: {
           major: 1,
-          minor: 5,
+          minor: 10,
           patch: 0,
         },
         validate_resource_bounds: defaults.VALIDATE_RESOURCE_BOUNDS,
