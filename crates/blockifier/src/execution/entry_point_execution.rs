@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use cairo_vm::cairo_run::Cairo0RunConfig;
 use cairo_vm::hint_processor::hint_processor_definition::HintProcessor;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout::CairoLayoutParams;
@@ -10,7 +11,7 @@ use cairo_vm::vm::errors::cairo_run_errors::CairoRunError;
 use cairo_vm::vm::errors::memory_errors::MemoryError;
 use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
 use cairo_vm::vm::runners::builtin_runner::BuiltinRunner;
-use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner};
+use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner, EntryPoint};
 use cairo_vm::vm::security::verify_secure_runner;
 use cairo_vm::vm::vm_core::ExtendedExecutionResourceType;
 use num_traits::{ToPrimitive, Zero};
@@ -38,7 +39,6 @@ use crate::execution::execution_utils::{
 };
 use crate::execution::syscalls::hint_processor::SyscallHintProcessor;
 use crate::state::state_api::State;
-use crate::utils::usize_from_u32;
 
 #[cfg(test)]
 #[path = "entry_point_execution_test.rs"]
@@ -173,14 +173,16 @@ pub fn initialize_execution_context_with_runner_mode<'a>(
     let entry_point = compiled_class.get_entry_point(&call.type_and_selector())?;
 
     // Instantiate Cairo runner.
-    let mut runner = CairoRunner::new(
-        &compiled_class.0.program,
-        LayoutName::starknet,
-        execution_runner_mode.dynamic_layout_params(),
-        execution_runner_mode.proof_mode(),
-        execution_runner_mode.trace_enabled(),
-        execution_runner_mode.disable_trace_padding(),
-    )?;
+    let run_config = Cairo0RunConfig {
+        layout: LayoutName::starknet,
+        dynamic_layout_params: execution_runner_mode.dynamic_layout_params(),
+        proof_mode: execution_runner_mode.proof_mode(),
+        trace_enabled: execution_runner_mode.trace_enabled(),
+        disable_trace_padding: execution_runner_mode.disable_trace_padding(),
+        ..Default::default()
+    }
+    .run_config()?;
+    let mut runner = CairoRunner::new(&compiled_class.0.program, &run_config);
 
     // Safety net for the compiler's compile-time guarantee, checked right before use.
     validate_entry_point_builtins(&entry_point.builtins)?;
@@ -344,10 +346,9 @@ pub fn run_entry_point<HP: HintProcessor>(
 ) -> Result<(), EntryPointExecutionError> {
     // Note that we run `verify_secure_runner` manually after filling the holes in the rc96 segment.
     let verify_secure = false;
-    let args: Vec<&CairoArg> = args.iter().collect();
     runner
         .run_from_entrypoint(
-            entry_point.pc(),
+            EntryPoint::Pc(entry_point.pc()),
             &args,
             verify_secure,
             Some(program_segment_size),
@@ -465,7 +466,7 @@ pub fn extract_extended_vm_resources(
 
     // Build the opcode counter from the VM's extended resource counter.
     let opcode_instance_counter =
-        opcode_counter_from_extended_resources(runner.get_extended_execution_resources())?;
+        opcode_counter_from_extended_resources(runner.get_extended_execution_resources());
 
     // Take into account the syscall resources of the current call.
     vm_resources_without_inner_calls += &versioned_constants
@@ -482,8 +483,8 @@ pub fn extract_extended_vm_resources(
 /// Multiple VM resource types may map to the same `OpcodeName`(e.g. `Blake` + `BlakeFinalize` →
 /// `OpcodeName::Blake`).
 pub fn opcode_counter_from_extended_resources(
-    extended_resources: &HashMap<ExtendedExecutionResourceType, u32>,
-) -> Result<OpcodeCounterMap, PostExecutionError> {
+    extended_resources: &HashMap<ExtendedExecutionResourceType, usize>,
+) -> OpcodeCounterMap {
     let mut counter = OpcodeCounterMap::default();
     for (resource_type, count) in extended_resources {
         let opcode = match resource_type {
@@ -491,9 +492,9 @@ pub fn opcode_counter_from_extended_resources(
                 OpcodeName::blake
             }
         };
-        *counter.entry(opcode).or_default() += usize_from_u32(*count)?;
+        *counter.entry(opcode).or_default() += *count;
     }
-    Ok(counter)
+    counter
 }
 
 pub fn total_vm_resources(

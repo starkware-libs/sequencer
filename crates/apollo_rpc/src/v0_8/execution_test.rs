@@ -1,4 +1,5 @@
 use std::fs::read_to_string;
+use std::io::Write;
 use std::sync::Arc;
 
 use apollo_rpc_execution::execution_utils::selector_from_name;
@@ -41,6 +42,8 @@ use apollo_test_utils::{
 };
 use assert_matches::assert_matches;
 use cairo_lang_starknet_classes::casm_contract_class::CasmContractClass;
+use flate2::write::GzEncoder;
+use flate2::Compression;
 use indexmap::indexmap;
 use jsonrpsee::core::server::MethodsError;
 use jsonrpsee::RpcModule;
@@ -95,6 +98,7 @@ use super::api::{
     SimulatedTransaction,
     SimulationFlag,
     TransactionTraceWithHash,
+    MAX_DECOMPRESSED_PROGRAM_SIZE,
 };
 use super::broadcasted_transaction::{
     BroadcastedDeclareTransaction,
@@ -1342,6 +1346,30 @@ fn get_decompressed_program() {
     let compressed = get_test_compressed_program();
     let decompressed = decompress_program(&compressed);
     decompressed.expect("Couldn't decompress program");
+}
+
+#[test]
+fn decompress_program_accepts_program_at_size_limit() {
+    let compressed = compressed_test_program_padded_past_size_limit(0);
+    decompress_program(&compressed).expect("Couldn't decompress program at the size limit");
+}
+
+#[test]
+fn decompress_program_rejects_program_above_size_limit() {
+    let compressed = compressed_test_program_padded_past_size_limit(1);
+    decompress_program(&compressed).expect_err("Decompressed a program above the size limit");
+}
+
+// Pads the test program JSON with trailing spaces to `MAX_DECOMPRESSED_PROGRAM_SIZE + extra_bytes`
+// bytes, then gzips and base64-encodes it.
+fn compressed_test_program_padded_past_size_limit(extra_bytes: usize) -> String {
+    let program = decompress_program(&get_test_compressed_program()).unwrap();
+    let mut program_json = serde_json::to_vec(&program).unwrap();
+    program_json
+        .resize(usize::try_from(MAX_DECOMPRESSED_PROGRAM_SIZE).unwrap() + extra_bytes, b' ');
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(&program_json).unwrap();
+    base64::encode(encoder.finish().unwrap())
 }
 
 fn get_test_compressed_program() -> String {
