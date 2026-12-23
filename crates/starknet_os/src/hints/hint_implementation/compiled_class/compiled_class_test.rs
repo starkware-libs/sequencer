@@ -354,7 +354,7 @@ fn run_compiled_class_hash_entry_point(
     // Get the actual execution resources, and compare with expected values.
     let actual_execution_resources = runner.get_execution_resources().unwrap();
     let opcode_instances =
-        opcode_counter_from_extended_resources(runner.get_extended_execution_resources()).unwrap();
+        opcode_counter_from_extended_resources(runner.get_extended_execution_resources());
     // Get the hash result from the explicit return values.
     let EndpointArg::Value(ValueArg::Single(MaybeRelocatable::Int(hash_computed_by_cairo))) =
         explicit_return_values[0]

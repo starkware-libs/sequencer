@@ -1,6 +1,6 @@
 use cairo_vm::hint_processor::builtin_hint_processor::dict_hint_utils::DICT_ACCESS_SIZE;
 use cairo_vm::types::relocatable::Relocatable;
-use cairo_vm::vm::vm_core::VirtualMachine;
+use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 use starknet_api::core::{ClassHash, ContractAddress, Nonce};
 use starknet_api::felt;
 
@@ -61,9 +61,7 @@ fn test_write_contract_changes() {
     // Represents a second block "state diff".
     let second_changes = vec![contract2_second_changes];
 
-    let trace_enabled = false;
-    let disable_trace_padding = false;
-    let mut vm = VirtualMachine::new(trace_enabled, disable_trace_padding);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     let mut state_diff_writer = FullStateDiffWriter::new(&mut vm);
     let state_diff_start_ptr = state_diff_writer.get_state_dict_ptr();
     for changes in [&first_changes, &second_changes] {

@@ -458,6 +458,7 @@ class _ProgressMarkers:
 
     last_echo_center_block: Optional[int]
     sender_current_block: Optional[int]
+    txs_forwarded_through_block: Optional[int]
     initial_start_block: Optional[int]
     current_start_block: Optional[int]
     first_block_timestamp: Optional[int]
@@ -469,6 +470,7 @@ class _ProgressMarkers:
         return cls(
             last_echo_center_block=None,
             sender_current_block=None,
+            txs_forwarded_through_block=None,
             initial_start_block=None,
             current_start_block=None,
             first_block_timestamp=None,
@@ -483,11 +485,25 @@ class _ProgressMarkers:
     def get_last_block(self) -> Optional[int]:
         return self.last_echo_center_block
 
+    def get_committed_block_number(self, default_start_block: int) -> int:
+        """The sequencer's committed tip."""
+        if self.last_echo_center_block is None:
+            # Before the run's first blob, the tip is the block the sequencer was reverted to.
+            return self.get_current_start_block(default_start_block=default_start_block) - 1
+        return self.last_echo_center_block
+
     def set_sender_current_block(self, block_number: int) -> None:
         self.sender_current_block = block_number
 
     def get_sender_current_block(self) -> Optional[int]:
         return self.sender_current_block
+
+    def set_txs_forwarded_through_block(self, block_number: int) -> None:
+        self.txs_forwarded_through_block = block_number
+
+    def are_block_txs_forwarded(self, block_number: int) -> bool:
+        forwarded_through_block = self.txs_forwarded_through_block
+        return forwarded_through_block is not None and block_number <= forwarded_through_block
 
     def set_initial_start_block_if_absent(self, block_number: int) -> None:
         if self.initial_start_block is None:
@@ -776,6 +792,7 @@ class SharedContext:
             self._hash_mismatches.clear_pending_mismatch()
             self._progress.last_echo_center_block = None
             self._progress.sender_current_block = None
+            self._progress.txs_forwarded_through_block = None
             self._commits_by_block.clear()
             self._last_stored_commitment_height = None
         _BlockStore.write_snapshot_items_to_disk(snapshot_items, base_dir=archive_dir)
@@ -952,6 +969,12 @@ class SharedContext:
         with self._lock:
             return self._progress.get_last_block()
 
+    def get_committed_block_number(self) -> int:
+        with self._lock:
+            return self._progress.get_committed_block_number(
+                default_start_block=CONFIG.blocks.start_block
+            )
+
     def set_sender_current_block(self, block_number: int) -> None:
         with self._lock:
             self._progress.set_sender_current_block(block_number)
@@ -959,6 +982,14 @@ class SharedContext:
     def get_sender_current_block(self) -> Optional[int]:
         with self._lock:
             return self._progress.get_sender_current_block()
+
+    def set_txs_forwarded_through_block(self, block_number: int) -> None:
+        with self._lock:
+            self._progress.set_txs_forwarded_through_block(block_number)
+
+    def are_block_txs_forwarded(self, block_number: int) -> bool:
+        with self._lock:
+            return self._progress.are_block_txs_forwarded(block_number)
 
     def set_initial_start_block_if_absent(self, block_number: int) -> None:
         with self._lock:
@@ -1006,5 +1037,5 @@ shared = get_shared_context()
 
 _l1_client = L1Client(api_key=CONFIG.l1.l1_events_provider_api_key)
 l1_manager: L1Manager = L1Manager(
-    _l1_client, shared.get_last_proved_block_callback, shared.get_last_block
+    _l1_client, shared.get_last_proved_block_callback, shared.get_committed_block_number
 )
