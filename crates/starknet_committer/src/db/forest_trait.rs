@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use starknet_api::core::ContractAddress;
+use starknet_api::core::{ContractAddress, GlobalStateVersion};
 use starknet_api::hash::StateRoots;
 use starknet_patricia::patricia_merkle_tree::filled_tree::tree::FilledTree;
 use starknet_patricia::patricia_merkle_tree::node_data::leaf::LeafModifications;
@@ -40,6 +40,16 @@ pub enum ForestMetadataType {
     StateRoot(DbBlockNumber),
     /// BLAKE2s digest of the canonical accessed-keys set for the block.
     AccessedKeysDigest(DbBlockNumber),
+    /// The global state version of the tries. A storage without it holds tries of
+    /// [`GlobalStateVersion::V0`].
+    GlobalStateVersion,
+}
+
+/// The value is the short string of the version.
+pub fn global_state_version_metadata(version: GlobalStateVersion) -> (ForestMetadataType, DbValue) {
+    let short_string =
+        version.to_felt().to_bytes_be().into_iter().skip_while(|byte| *byte == 0).collect();
+    (ForestMetadataType::GlobalStateVersion, DbValue(short_string))
 }
 
 #[async_trait]
