@@ -5,7 +5,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../.."))
 
 import unittest
-from typing import Optional
 from unittest.mock import Mock, patch
 
 from test_utils import L1TestUtils
@@ -26,7 +25,7 @@ class TestL1Manager(unittest.TestCase):
             get_last_echonet_block_callback=lambda: 999_999_999,
         )
 
-    def _make_manager_with_echonet_block(self, echonet_block: Optional[int]) -> L1Manager:
+    def _make_manager_with_echonet_block(self, echonet_block: int) -> L1Manager:
         """Create an L1Manager that reports the given echonet block height."""
         return L1Manager(
             l1_client=self.mock_client,

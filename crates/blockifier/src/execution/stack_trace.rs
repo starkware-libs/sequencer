@@ -7,7 +7,7 @@ use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
 use itertools::Itertools;
 use starknet_api::core::{ClassHash, ContractAddress, EntryPointSelector};
-use starknet_api::execution_utils::format_panic_data;
+use starknet_api::execution_utils::format_panic_data_with_char_limit;
 
 use crate::execution::call_info::{CallInfo, Retdata};
 use crate::execution::contract_class::TrackedResource;
@@ -300,7 +300,9 @@ impl Display for Cairo1RevertSummary {
         // Prioritize the failure reason felts over the frames.
         // If the failure reason is too long to include a minimal frame trace + header + newline,
         // display only the failure reason (truncated if necessary).
-        let failure_reason = format_panic_data(&self.last_retdata.0);
+        // At most TRACE_LENGTH_CAP characters of the failure reason are displayed.
+        let failure_reason =
+            format_panic_data_with_char_limit(&self.last_retdata.0, TRACE_LENGTH_CAP);
         let string_without_frames =
             [header.clone(), failure_reason.clone(), tail.into()].join("\n");
         if string_without_frames.len() >= TRACE_LENGTH_CAP - *MIN_CAIRO1_FRAMES_STACK_LENGTH - 1 {
