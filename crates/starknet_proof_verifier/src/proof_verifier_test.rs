@@ -1,6 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
-use privacy_circuit_verify_v2::utils::ProofHeader;
+use privacy_circuit_verify::utils::ProofHeader;
 use rstest::rstest;
 use starknet_api::test_utils::{path_in_resources, read_json_file};
 use starknet_api::transaction::fields::{
