@@ -30,7 +30,8 @@ on:
       tag:
         description: >-
           Publish only this release tag, with the code under it. For an urgent release, an admin
-          sets the delay to now. Empty: everything.
+          sets the delay to now. Empty: main, every main-vX.Y.Z, the v* and APOLLO-* tags on them,
+          and PRIVACY-X.Y.Z-RC.N tags from any branch, all once they have passed the delay.
         type: string
         default: ""
       dry_run:
