@@ -1,0 +1,120 @@
+name: Mirror-To-Public
+
+# Publishes main, main-vX.Y.Z and the release tags on them to the public
+# starkware-libs/sequencer, through a GitHub App (.github/scripts/mirror_to_public.sh). Forward
+# only: never forces, never deletes, never publishes a feature branch. The one way that code outside
+# main and main-vX.Y.Z becomes public is a PRIVACY-X.Y.Z-RC.N tag on it, 7 days after the tag's
+# push. Each run's outcome is posted to Slack.
+#
+# Scheduled runs do nothing until the MIRROR_ENABLED variable is "true". A run by hand is a dry run
+# unless told otherwise.
+#
+# Configuration, in the repository's settings: the variables MIRROR_ENABLED,
+# SEQUENCER_MIRRORING_CLIENT_ID (the App's client ID), MIRROR_DELAY (7d or longer) and
+# MIRROR_SLACK_CHANNEL (a channel ID); in the `public-mirror` environment, the secrets
+# SEQUENCER_MIRRORING_PRIVATE_KEY and SLACK_BOT_TOKEN.
+#
+# Nothing is published within 7 days of its merge, except by a run by hand with a shorter `delay`,
+# which only an admin of this repository can do. Anyone else's fails, unless it is a dry run.
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+    inputs:
+      delay:
+        description: >-
+          Publish what merged at least this long ago: now, 6h, 2d, 1w, or a UTC date such as
+          2026-12-10 12:00. Under 7 days: admins only. Empty: the MIRROR_DELAY variable.
+        type: string
+        default: ""
+      tag:
+        description: >-
+          Publish only this release tag, with the code under it. For an urgent release, an admin
+          sets the delay to now. Empty: everything.
+        type: string
+        default: ""
+      dry_run:
+        description: "Dry run: show what would be published, push nothing."
+        type: boolean
+        default: true
+
+concurrency:
+  group: mirror-to-public
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  PUBLIC_REPO: starkware-libs/sequencer
+
+jobs:
+  mirror:
+    # This file is published too; the public repository's copy must do nothing.
+    if: >-
+      github.repository == 'starkware-libs/sequencer-dev'
+      && (github.event_name == 'workflow_dispatch' || vars.MIRROR_ENABLED == 'true')
+    runs-on: namespace-profile-small-ubuntu-24-04-amd64
+    timeout-minutes: 30
+    environment: public-mirror
+    permissions:
+      actions: read # When a tag was pushed.
+      contents: read
+    steps:
+      # All branches and tags, with the workflow's own token, which is not kept: git would send it
+      # to the public repository in place of the App's.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The App's token is limited to the public repository, the only one it writes to.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: token
+        with:
+          client-id: ${{ vars.SEQUENCER_MIRRORING_CLIENT_ID }}
+          private-key: ${{ secrets.SEQUENCER_MIRRORING_PRIVATE_KEY }}
+          owner: starkware-libs
+          repositories: sequencer
+
+      # triggering_actor: whoever started this attempt, so a rerun does not borrow an admin's run.
+      # If the lookup fails, the run fails.
+      - name: Check whether an admin started this run
+        id: actor
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$ACTOR/permission" \
+            --jq .permission)
+          echo "$ACTOR has the permission: $permission"
+          if [ "$permission" = admin ]; then echo "admin=true" >>"$GITHUB_OUTPUT"; fi
+
+      - name: Mirror
+        id: mirror
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+          DELAY: ${{ inputs.delay || vars.MIRROR_DELAY || '7d' }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          ALLOW_EARLY: ${{ steps.actor.outputs.admin || 'false' }}
+          ONLY_TAG: ${{ inputs.tag }}
+          DEV_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export PUBLIC_URL="https://x-access-token:$TOKEN@github.com/$PUBLIC_REPO.git"
+          .github/scripts/mirror_to_public.sh
+
+      - name: Post to Slack
+        # Quiet when there was nothing to do.
+        if: always() && steps.mirror.outputs.status != 'up_to_date'
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ vars.MIRROR_SLACK_CHANNEL }}
+          STATUS: ${{ steps.mirror.outputs.status || 'failed' }}
+          MODE: ${{ steps.mirror.outputs.mode }}
+          COUNT: ${{ steps.mirror.outputs.count }}
+        run: |
+          export RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          .github/scripts/mirror_to_public_notify.sh
