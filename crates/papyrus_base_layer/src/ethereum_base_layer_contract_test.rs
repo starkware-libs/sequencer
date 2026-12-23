@@ -2,7 +2,12 @@ use std::time::Duration;
 
 use url::Url;
 
-use crate::ethereum_base_layer_contract::{EthereumBaseLayerConfig, EthereumBaseLayerContract};
+use crate::ethereum_base_layer_contract::{
+    CircularUrlIterator,
+    EthereumBaseLayerConfig,
+    EthereumBaseLayerContract,
+    EthereumBaseLayerError,
+};
 use crate::BaseLayerContract;
 
 #[tokio::test]
@@ -81,4 +86,64 @@ async fn fusaka_blob_fee_sanity_check() {
         .expect("expected call to get block header to succeed")
         .expect("expected block header to be found");
     assert!(block_header.blob_fee * 1000 < base_fee_from_blobscan);
+}
+
+// `remove_url_from_transport_error` downcasts alloy's boxed error to `reqwest::Error`, which works
+// only while alloy and this crate use the same `reqwest` version. After a mismatch (e.g., an alloy
+// upgrade) the downcast fails silently and the URL, with the API key, leaks again. This test goes
+// through the real alloy provider, so it fails in that case.
+#[tokio::test]
+async fn transport_errors_do_not_contain_the_node_url() {
+    // Nothing listens on port 1, so the request fails with a connection error.
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let url = Url::parse(&format!("http://127.0.0.1:1/v2/{api_key}")).unwrap();
+    let config = EthereumBaseLayerConfig {
+        ordered_l1_endpoint_urls: vec![url.into()],
+        timeout_millis: Duration::from_secs(5),
+        ..Default::default()
+    };
+    let mut base_layer = EthereumBaseLayerContract::new(config);
+
+    let error = base_layer.latest_l1_block_number().await.unwrap_err();
+
+    assert!(matches!(error, EthereumBaseLayerError::RpcError(_)), "Unexpected error: {error:?}");
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains(api_key), "The API key leaked into the error: {text}");
+    }
+}
+
+#[test]
+fn url_iterator_logs_only_the_host() {
+    let api_key = "NOT-A-REAL-API-KEY-FOR-TESTS";
+    let urls = ["https://eth-mainnet.g.alchemy.com/v2", "https://mainnet.infura.io/v3"]
+        .map(|base| Url::parse(&format!("{base}/{api_key}")).unwrap().into());
+    let mut iterator = CircularUrlIterator::new(urls.to_vec());
+
+    assert_eq!(
+        format!("{:?}", iterator.get_current_url()),
+        "eth-mainnet.g.alchemy.com (endpoint 0)"
+    );
+    assert_eq!(format!("{}", iterator.next().unwrap()), "mainnet.infura.io (endpoint 1)");
+    // The redactor only changes how the URL is printed.
+    assert!(iterator.get_current_url().expose_secret().as_str().contains(api_key));
+}
+
+#[tokio::test]
+async fn contract_url_distinguishes_endpoints_of_the_same_provider() {
+    // Two keys of one provider, as a primary and a backup endpoint.
+    let urls = [
+        "https://eth-mainnet.g.alchemy.com/v2/PRIMARY-KEY",
+        "https://eth-mainnet.g.alchemy.com/v2/BACKUP-KEY",
+    ]
+    .map(|url| Url::parse(url).unwrap().into());
+    let config =
+        EthereumBaseLayerConfig { ordered_l1_endpoint_urls: urls.to_vec(), ..Default::default() };
+    let mut base_layer = EthereumBaseLayerContract::new(config);
+
+    let primary = format!("{:?}", base_layer.get_url().await.unwrap());
+    base_layer.cycle_provider_url().await.unwrap();
+    let backup = format!("{:?}", base_layer.get_url().await.unwrap());
+
+    assert_eq!(primary, "eth-mainnet.g.alchemy.com (endpoint 0)");
+    assert_eq!(backup, "eth-mainnet.g.alchemy.com (endpoint 1)");
 }

@@ -6,7 +6,7 @@ import gzip
 import json
 import threading
 from dataclasses import dataclass
-from typing import Any, ClassVar, Dict, Optional, Sequence, Set
+from typing import Any, ClassVar, Dict, Optional, Sequence, Set, Union
 
 import aiohttp  # pyright: ignore[reportMissingImports]
 import requests
@@ -51,18 +51,9 @@ def _extract_revert_errors_by_tx_hash(block: JsonObject) -> Dict[str, str]:
     return out
 
 
-def _committed_block_number() -> int:
-    """The sequencer's committed tip."""
-    committed_block_number = shared.get_last_block()
-    if committed_block_number is None:
-        # Before the run's first blob, the tip is the block the sequencer was reverted to.
-        return shared.get_current_start_block(default_start_block=CONFIG.blocks.start_block) - 1
-    return committed_block_number
-
-
 def _should_pause_forwarding(source_block_number: int) -> bool:
     """Whether forwarding should wait for the committed tip to catch up."""
-    block_lead = source_block_number - _committed_block_number()
+    block_lead = source_block_number - shared.get_committed_block_number()
     return block_lead > CONFIG.tx_sender.max_block_lead_before_pausing
 
 
@@ -139,6 +130,14 @@ class TxData:
     tx: JsonObject
     source_block_number: int
     source_timestamp: Optional[int]
+    epoch: int
+
+
+@dataclass(frozen=True, slots=True)
+class EndOfBlock:
+    """Queued after a block's txs."""
+
+    block_number: int
     epoch: int
 
 
@@ -277,7 +276,9 @@ class TransactionSenderService:
         block_feeder = FeederClient(base_url=config.feeder_url)
 
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            tx_queue: "asyncio.Queue[Optional[TxData]]" = asyncio.Queue(maxsize=config.queue_size)
+            tx_queue: "asyncio.Queue[Optional[Union[TxData, EndOfBlock]]]" = asyncio.Queue(
+                maxsize=config.queue_size
+            )
             forwarding_lock = asyncio.Lock()
 
             transformer = TxTransformer(feeder)
@@ -359,6 +360,7 @@ class TransactionSenderService:
                                 epoch=epoch,
                             )
                             await tx_queue.put(tx_data)
+                        await tx_queue.put(EndOfBlock(block_number=block_number, epoch=epoch))
 
                         if valid_txs:
                             shared.record_forwarded_block(block_number, len(valid_txs))
@@ -374,7 +376,7 @@ class TransactionSenderService:
                             gateway_errors=gw_errors,
                             sent_tx_hashes=sent_tx_hashes,
                             echonet_only_reverts=echonet_only_reverts,
-                            committed_block_number=_committed_block_number(),
+                            committed_block_number=shared.get_committed_block_number(),
                             block_hash_mismatch_block=block_hash_mismatch_block,
                         )
                         if resync_trigger:
@@ -400,11 +402,20 @@ class TransactionSenderService:
                         if item is None:
                             return
 
+                        if isinstance(item, EndOfBlock):
+                            async with forwarding_lock:
+                                if item.epoch == shared.get_epoch():
+                                    shared.set_txs_forwarded_through_block(item.block_number)
+                            continue
+
                         prepared = transformer.prepare_for_forwarding(item)
                         if prepared is None:  # L1_HANDLER
                             continue
 
-                        while _should_pause_forwarding(item.source_block_number):
+                        # A tx from before a resync is dropped below, so it must not wait here.
+                        while item.epoch == shared.get_epoch() and _should_pause_forwarding(
+                            item.source_block_number
+                        ):
                             await asyncio.sleep(CONFIG.tx_sender.poll_interval_seconds)
 
                         async with forwarding_lock:
