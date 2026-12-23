@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use apollo_infra_utils::path::resolve_project_relative_path;
 use assert_matches::assert_matches;
-use cairo_vm::cairo_run::{cairo_run, CairoRunConfig};
+use cairo_vm::cairo_run::{cairo_run, Cairo0RunConfig};
 use cairo_vm::hint_processor::builtin_hint_processor::builtin_hint_processor_definition::{
     BuiltinHintProcessor,
     HintFunc,
@@ -15,7 +15,7 @@ use cairo_vm::hint_processor::builtin_hint_processor::hint_utils::insert_value_f
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::vm::runners::cairo_pie::CairoPie;
-use privacy_circuit_verify_v2::{verify_recursive_circuit, PrivacyProofOutput};
+use privacy_circuit_verify::{verify_recursive_circuit, PrivacyProofOutput};
 use privacy_prove::{
     prepare_recursive_prover_precomputes,
     privacy_recursive_prove,
@@ -103,7 +103,7 @@ fn prepare_precomputes() -> Arc<RecursiveProverPrecomputes> {
 ///
 /// Run with:
 /// ```shell
-/// rustup run nightly-2026-01-15 cargo test -p starknet_transaction_prover --release --features \
+/// rustup run nightly-2026-11-30 cargo test -p starknet_transaction_prover --release --features \
 ///     stwo_proving test_prove_cairo_pie_10_transfers
 /// ```
 #[tokio::test]
@@ -186,7 +186,7 @@ fn run_builtin_usage_program(selected_builtin: SelectedBuiltin) -> CairoPie {
     let program_path = resolve_resource_path(BUILTIN_USAGE_PROGRAM_FILE);
     let program_bytes = fs::read(&program_path)
         .unwrap_or_else(|_| panic!("Failed to read {}", program_path.display()));
-    let cairo_run_config = CairoRunConfig {
+    let cairo_run_config = Cairo0RunConfig {
         layout: LayoutName::all_cairo,
         secure_run: Some(true),
         ..Default::default()
