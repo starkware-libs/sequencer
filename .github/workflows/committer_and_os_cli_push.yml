@@ -44,6 +44,7 @@ concurrency:
 jobs:
   # https://graphite.com/docs/stacking-and-ci
   optimize_ci:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -56,9 +57,15 @@ jobs:
           graphite_token: ${{ secrets.GRAPHITE_CI_OPTIMIZER_TOKEN }}
 
   gcs-push:
+    permissions:
+      contents: read
+      # Direct Workload Identity Federation to the private registry (no keys).
+      id-token: write
     runs-on: namespace-profile-sequencer-preinstalled-medium-ubuntu-24-04-amd64
     needs: optimize_ci
-    if: github.event_name != 'pull_request' || needs.optimize_ci.outputs.skip == 'false'
+    if: >-
+      github.repository == 'starkware-libs/sequencer-dev'
+      && (github.event_name != 'pull_request' || needs.optimize_ci.outputs.skip == 'false')
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -95,14 +102,27 @@ jobs:
       - name: Build CLI binary
         run: ./build_native_in_docker.sh cargo build -p starknet_committer_and_os_cli -r --bin starknet_committer_and_os_cli --target-dir CLI_TARGET
 
-      - id: auth
-        uses: "google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed" # v2
+      # A private registry: this code is not public yet. A published file cannot be overwritten, so a
+      # rerun on the same commit keeps the first one. --skip-existing works only with a directory,
+      # so each file is uploaded from a directory of its own.
+      - name: Authenticate with the private registry
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.COMMITER_PRODUCTS_EXT_WRITER_JSON }}
+          project_id: starkware-private-registry
+          workload_identity_provider: "projects/240412384901/locations/global/\
+            workloadIdentityPools/github-federation/providers/github"
 
-      - name: Upload binary to GCP
-        id: upload_file
-        uses: "google-github-actions/upload-cloud-storage@c0f6160ff80057923ff50e5e567695cea181ec23" # v2
-        with:
-          path: "CLI_TARGET/release/starknet_committer_and_os_cli"
-          destination: "committer-products-external/${{ env.SHORT_HASH }}/release/"
+      - uses: "google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f" # v2
+
+      - name: Upload binary
+        run: |
+          mkdir "$RUNNER_TEMP/starknet-committer-and-os-cli"
+          cp CLI_TARGET/release/starknet_committer_and_os_cli "$RUNNER_TEMP/starknet-committer-and-os-cli"
+          gcloud artifacts generic upload \
+            --project=starkware-private-registry \
+            --location=us-central1 \
+            --repository=sequencer-binaries \
+            --package=starknet-committer-and-os-cli \
+            --version="$SHORT_HASH" \
+            --source-directory="$RUNNER_TEMP/starknet-committer-and-os-cli" \
+            --skip-existing

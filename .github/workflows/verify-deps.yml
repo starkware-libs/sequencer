@@ -9,6 +9,7 @@ env:
 
 jobs:
   latest_deps:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     name: Latest Dependencies
     runs-on: namespace-profile-sequencer-preinstalled-medium-ubuntu-24-04-amd64
     steps:

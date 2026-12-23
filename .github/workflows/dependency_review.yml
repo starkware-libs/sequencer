@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   dependency-review:
+    # GitHub offers this only on public repositories, or private ones with paid Advanced Security;
+    # elsewhere it fails, and merge-gatekeeper-new would then block every merge.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

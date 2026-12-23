@@ -8,6 +8,7 @@ on:
 
 jobs:
   lock:
+    if: github.repository == 'starkware-libs/sequencer-dev'
     permissions:
       issues: write
       pull-requests: write
