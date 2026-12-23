@@ -1802,11 +1802,26 @@ async fn revert_block_empty_storage() {
 }
 
 #[rstest]
+#[case::after_the_first_new_block(FIRST_BLOCK_NUMBER_WITH_PARTIAL_BLOCK_HASH)]
+#[case::first_new_block(INITIAL_HEIGHT)]
 #[tokio::test]
-async fn decision_reached() {
+async fn decision_reached(#[case] first_block_with_partial_block_hash_number: BlockNumber) {
     let recorder = PrometheusBuilder::new().build_recorder();
     let _recorder_guard = metrics::set_default_local_recorder(&recorder);
     let mut mock_dependencies = MockDependencies::default();
+    mock_dependencies
+        .batcher_config
+        .static_config
+        .first_block_with_partial_block_hash
+        .as_mut()
+        .unwrap()
+        .block_number = first_block_with_partial_block_hash_number;
+    mock_dependencies
+        .storage_writer
+        .expect_set_block_hash()
+        .times(usize::from(first_block_with_partial_block_hash_number == INITIAL_HEIGHT))
+        .with(eq(INITIAL_HEIGHT.prev().unwrap()), eq(DUMMY_BLOCK_HASH))
+        .returning(|_, _| Ok(()));
     let expected_artifacts = BlockExecutionArtifacts::create_for_testing().await;
 
     mock_dependencies
