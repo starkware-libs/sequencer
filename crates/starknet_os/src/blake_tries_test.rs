@@ -5,14 +5,20 @@ use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::relocatable::MaybeRelocatable;
 use rstest::rstest;
+use starknet_api::hash::HashOutput;
 use starknet_committer::block_committer::input::StarknetStorageKey;
 use starknet_committer::hash_function::hash::shuffle_key;
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_types_core::felt::Felt;
-use starknet_types_core::hash::{Blake2Felt252, StarkHash};
+use starknet_types_core::hash::{Blake2Felt252, Pedersen, StarkHash};
 
+use crate::commitment_infos::CommitmentInfo;
+use crate::hint_processor::snos_hint_processor::SnosHintProcessor;
+use crate::io::os_input::OsBlockInput;
 use crate::test_utils::cairo_runner::{
     initialize_and_run_cairo_0_entry_point,
+    initialize_cairo_runner,
+    run_cairo_0_entrypoint_with_hint_processor,
     Cairo0EntryPointRunnerResult,
     EndpointArg,
     EntryPointRunnerConfig,
@@ -122,4 +128,62 @@ fn test_storage_updates_sorted_by_leaf_index(#[case] keys: Vec<u8>) {
         &expected,
     );
     assert_eq!(return_values.unwrap(), expected);
+}
+
+/// Updates a trie of height 2 that holds one leaf, at index 0: adds a leaf at index 3.
+#[rstest]
+#[case::blake2s(Blake2Felt252::hash, true)]
+#[case::another_hash(Pedersen::hash, false)]
+fn test_patricia_update(
+    #[case] hash: fn(&Felt, &Felt) -> Felt,
+    #[case] is_valid: bool,
+    #[values(false, true)] is_read_optimized: bool,
+) {
+    let (leaf_0, leaf_3) = (Felt::from(11_u8), Felt::from(33_u8));
+    // An edge node is the hash of its bottom node and its path, plus its length.
+    let prev_root = hash(&leaf_0, &Felt::ZERO) + Felt::TWO;
+    let left = hash(&leaf_0, &Felt::ZERO) + Felt::ONE;
+    let right = hash(&leaf_3, &Felt::ONE) + Felt::ONE;
+    let new_root = hash(&left, &right);
+    let commitment_facts = HashMap::from([
+        (HashOutput(prev_root), vec![Felt::TWO, Felt::ZERO, leaf_0]),
+        (HashOutput(left), vec![Felt::ONE, Felt::ZERO, leaf_0]),
+        (HashOutput(right), vec![Felt::ONE, Felt::ONE, leaf_3]),
+        (HashOutput(new_root), vec![left, right]),
+    ]);
+    let os_block_input = OsBlockInput {
+        contract_state_commitment_info: CommitmentInfo { commitment_facts, ..Default::default() },
+        ..Default::default()
+    };
+
+    let runner_config =
+        EntryPointRunnerConfig { layout: LayoutName::all_cairo, ..Default::default() };
+    let implicit_args = [ImplicitArg::Builtin(BuiltinName::range_check)];
+    let (mut cairo_runner, program, entrypoint) = initialize_cairo_runner(
+        &runner_config,
+        BLAKE_TRIES_TEST_BYTES,
+        "patricia_update_test",
+        &implicit_args,
+        HashMap::new(),
+    )
+    .unwrap();
+    let update = [Felt::THREE, Felt::ZERO, leaf_3].map(Into::into).to_vec();
+    let result = run_cairo_0_entrypoint_with_hint_processor(
+        entrypoint,
+        &[
+            Felt::from(is_read_optimized).into(),
+            1.into(),
+            EndpointArg::Pointer(PointerArg::Array(update)),
+            2.into(),
+            prev_root.into(),
+            new_root.into(),
+        ],
+        &implicit_args,
+        &mut cairo_runner,
+        &program,
+        &runner_config,
+        &[],
+        &mut SnosHintProcessor::new_for_testing(None, &program, None, &os_block_input).unwrap(),
+    );
+    assert_eq!(result.is_ok(), is_valid);
 }
