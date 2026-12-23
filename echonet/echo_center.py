@@ -1273,13 +1273,18 @@ class EchoCenterService:
 
     def handle_get_block_metadata(self) -> flask.Response:
         """
-        GET /echonet/get_block_metadata?block_number=<n>
+        GET /echonet/get_block_metadata?block_number=<n>[&for_block_building=true]
 
-        Returns metadata for the given block from the mainnet FGW.
+        Returns metadata for the given block from the mainnet FGW. With for_block_building=true,
+        returns 425 until all the block's txs are forwarded.
         """
         logger.info(f"handle_get_block_metadata: {flask.request.args}")
         args = flask.request.args.to_dict(flat=True)
         block_number = int(args["block_number"])
+        if args.get("for_block_building") == "true" and not self.shared.are_block_txs_forwarded(
+            block_number
+        ):
+            return self._empty_response(requests.codes.too_early)
         block = _get_fgw_block_or_upstream(self.feeder_client, self.shared, block_number)
         return self._json_response(
             {
