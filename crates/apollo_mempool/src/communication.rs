@@ -200,9 +200,10 @@ impl MempoolCommunicationWrapper {
             return Ok(fallback_metadata);
         };
 
+        // Echonet answers 425 until all the block's txs reach the mempool; 425 isn't retried.
         match self
             .try_fetch_json::<RecorderBlockMetadata>(&format!(
-                "echonet/get_block_metadata?block_number={}",
+                "echonet/get_block_metadata?block_number={}&for_block_building=true",
                 block_number.0
             ))
             .await
