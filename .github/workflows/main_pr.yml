@@ -47,6 +47,8 @@ jobs:
     permissions:
       actions: read
       checks: read
+      # In a private repository, looking up the merge queue's branch needs this.
+      contents: read
       statuses: read
     steps:
       # On a stacked PR (base other than main or a main-v* release branch), "Graphite /
