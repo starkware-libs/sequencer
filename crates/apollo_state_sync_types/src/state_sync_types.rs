@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use starknet_api::block::BlockHeaderWithoutHash;
+use starknet_api::block::{BlockHash, BlockHeaderWithoutHash};
 use starknet_api::block_hash::block_hash_calculator::BlockHeaderCommitments;
 use starknet_api::state::ThinStateDiff;
 use starknet_api::transaction::TransactionHash;
@@ -16,7 +16,7 @@ pub type StateSyncResult<T> = Result<T, StateSyncError>;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncBlock {
     pub state_diff: ThinStateDiff,
-    // TODO(Matan): decide if we want block hash, parent block hash and full classes here.
+    // TODO(Matan): decide if we want parent block hash and full classes here.
     pub account_transaction_hashes: Vec<TransactionHash>,
     pub l1_transaction_hashes: Vec<TransactionHash>,
     pub block_header_without_hash: BlockHeaderWithoutHash,
@@ -24,6 +24,8 @@ pub struct SyncBlock {
     /// In Starknet versions prior to 0.13.2, the commitments are not included in the block header.
     /// Therefore, it is optional.
     pub block_header_commitments: Option<BlockHeaderCommitments>,
+    /// None when the source of the block does not hold the hash of the block.
+    pub block_hash: Option<BlockHash>,
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -35,6 +37,7 @@ impl Default for SyncBlock {
             l1_transaction_hashes: Default::default(),
             block_header_without_hash: Default::default(),
             block_header_commitments: Some(Default::default()),
+            block_hash: None,
         }
     }
 }

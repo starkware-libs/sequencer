@@ -953,6 +953,7 @@ impl Batcher {
             l1_transaction_hashes,
             block_header_without_hash,
             block_header_commitments,
+            block_hash: _,
         } = sync_block;
         let block_number = block_header_without_hash.block_number;
 

@@ -369,5 +369,6 @@ fn create_random_sync_block(
         l1_transaction_hashes,
         block_header_without_hash,
         block_header_commitments: Some(block_header_commitments),
+        block_hash: None,
     }
 }
