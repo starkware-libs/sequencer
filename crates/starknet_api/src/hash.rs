@@ -1,11 +1,22 @@
+#[cfg(test)]
+#[path = "hash_test.rs"]
+mod hash_test;
+
 use std::fmt::{Debug, Display, Formatter};
 
 use serde::{Deserialize, Serialize};
 use sha3::{Digest, Keccak256};
 use starknet_types_core::felt::{Felt, FromStrError};
-use starknet_types_core::hash::{Poseidon, StarkHash as StarkHashTrait};
+use starknet_types_core::hash::{Blake2Felt252, Poseidon, StarkHash as StarkHashTrait};
 
-use crate::core::{ContractAddress, EntryPointSelector, GlobalRoot, Nonce, GLOBAL_STATE_VERSION};
+use crate::core::{
+    ContractAddress,
+    EntryPointSelector,
+    GlobalRoot,
+    GlobalStateVersion,
+    Nonce,
+    GLOBAL_STATE_VERSION,
+};
 use crate::serde_utils::bytes_from_hex_str;
 use crate::transaction::fields::Calldata;
 use crate::transaction::L1HandlerTransaction;
@@ -104,14 +115,19 @@ impl StateRoots {
     };
 
     pub fn global_root(&self) -> GlobalRoot {
+        self.global_root_of_version(GLOBAL_STATE_VERSION)
+    }
+
+    fn global_root_of_version(&self, version: GlobalStateVersion) -> GlobalRoot {
         if self == &Self::EMPTY {
             return GlobalRoot::ROOT_OF_EMPTY_STATE;
         }
-        GlobalRoot(Poseidon::hash_array(&[
-            GLOBAL_STATE_VERSION,
-            self.contracts_trie_root_hash.0,
-            self.classes_trie_root_hash.0,
-        ]))
+        let elements =
+            [version.to_felt(), self.contracts_trie_root_hash.0, self.classes_trie_root_hash.0];
+        GlobalRoot(match version {
+            GlobalStateVersion::V0 => Poseidon::hash_array(&elements),
+            GlobalStateVersion::V1 => Blake2Felt252::hash_array(&elements),
+        })
     }
 }
 
