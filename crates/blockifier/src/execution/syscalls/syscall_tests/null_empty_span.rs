@@ -1,5 +1,5 @@
 use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
-use cairo_vm::vm::vm_core::VirtualMachine;
+use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 use starknet_types_core::felt::Felt;
 
 use crate::execution::deprecated_syscalls::deprecated_syscall_executor::DeprecatedSyscallExecutorBaseError;
@@ -8,7 +8,7 @@ use crate::execution::syscalls::hint_processor::read_felt_array;
 use crate::execution::syscalls::vm_syscall_utils::SyscallExecutorBaseError;
 
 fn vm_with_span(start: MaybeRelocatable, end: MaybeRelocatable) -> (VirtualMachine, Relocatable) {
-    vm_with_span_in(VirtualMachine::new(false, false), start, end)
+    vm_with_span_in(VirtualMachine::new(&VirtualMachineConfig::default()), start, end)
 }
 
 fn vm_with_span_in(
@@ -27,7 +27,7 @@ fn vm_with_deprecated_array(
     array_size: MaybeRelocatable,
     data_ptr: MaybeRelocatable,
 ) -> (VirtualMachine, Relocatable) {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     let array_ptr = vm.add_memory_segment();
     vm.load_data(array_ptr, &[array_size, data_ptr]).unwrap();
     (vm, array_ptr)
@@ -56,7 +56,7 @@ fn read_felt_array_accepts_equal_nonzero_felt_span() {
 #[test]
 fn read_felt_array_accepts_real_empty_span() {
     // A real (segment-backed) empty span has start == end pointing at the same relocatable.
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     let data_ptr = vm.add_memory_segment();
     let (vm, mut span_ptr) = vm_with_span_in(vm, data_ptr.into(), data_ptr.into());
 
@@ -67,7 +67,7 @@ fn read_felt_array_accepts_real_empty_span() {
 
 #[test]
 fn read_felt_array_rejects_mixed_null_and_pointer_span() {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     let data_ptr = vm.add_memory_segment();
     let span_ptr = vm.add_memory_segment();
     vm.load_data(span_ptr, &[Felt::ZERO.into(), data_ptr.into()]).unwrap();
@@ -89,7 +89,7 @@ fn deprecated_read_felt_array_accepts_null_empty_array() {
 
 #[test]
 fn deprecated_read_felt_array_accepts_real_empty_array() {
-    let mut vm = VirtualMachine::new(false, false);
+    let mut vm = VirtualMachine::new(&VirtualMachineConfig::default());
     let data_ptr = vm.add_memory_segment();
     let array_ptr = vm.add_memory_segment();
     vm.load_data(array_ptr, &[Felt::ZERO.into(), data_ptr.into()]).unwrap();
