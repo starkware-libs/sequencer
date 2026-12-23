@@ -20,7 +20,7 @@ use blockifier::blockifier_versioned_constants::VersionedConstantsOverrides;
 use blockifier::bouncer::BouncerConfig;
 use blockifier::context::ChainInfo;
 use serde::{Deserialize, Serialize};
-use starknet_api::block::{BlockHash, BlockNumber};
+use starknet_api::block::{BlockHash, BlockNumber, StarknetVersion};
 use starknet_api::core::ContractAddress;
 use starknet_api::state::StorageKey;
 use url::Url;
@@ -47,6 +47,8 @@ pub struct CommitmentManagerConfig {
     pub tasks_channel_size: usize,
     pub results_channel_size: usize,
     pub panic_if_task_channel_full: bool,
+    /// A block of a lower version keeps the hash given by sync. None calculates every hash.
+    pub first_version_with_calculated_block_hash: Option<StarknetVersion>,
 }
 
 impl Default for CommitmentManagerConfig {
@@ -55,7 +57,15 @@ impl Default for CommitmentManagerConfig {
             tasks_channel_size: DEFAULT_TASKS_CHANNEL_SIZE,
             results_channel_size: DEFAULT_RESULTS_CHANNEL_SIZE,
             panic_if_task_channel_full: false,
+            first_version_with_calculated_block_hash: None,
         }
+    }
+}
+
+impl CommitmentManagerConfig {
+    pub fn is_block_hash_calculated(&self, starknet_version: StarknetVersion) -> bool {
+        self.first_version_with_calculated_block_hash
+            .is_none_or(|first_version| starknet_version >= first_version)
     }
 }
 
