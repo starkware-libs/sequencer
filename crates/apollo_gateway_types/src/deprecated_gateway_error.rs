@@ -104,6 +104,19 @@ impl StarknetError {
         }
     }
 
+    /// Returned when the gateway is already running its maximum number of concurrent proof
+    /// verifications and rejects an additional transaction carrying a proof rather than queueing
+    /// it.
+    pub fn too_many_concurrent_proof_verifications() -> Self {
+        Self {
+            code: StarknetErrorCode::KnownErrorCode(
+                KnownStarknetErrorCode::TransactionLimitExceeded,
+            ),
+            message: "Too many proofs are being verified concurrently. Please retry later."
+                .to_string(),
+        }
+    }
+
     fn internal_error_code() -> StarknetErrorCode {
         StarknetErrorCode::UnknownErrorCode("StarknetErrorCode.InternalError".to_string())
     }
