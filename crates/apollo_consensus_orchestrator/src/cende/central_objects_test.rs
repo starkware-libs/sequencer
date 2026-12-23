@@ -430,6 +430,7 @@ fn test_bouncer_weights() -> BouncerWeights {
         n_txs: 2,
         proving_gas: GasAmount(11),
         receipt_l2_gas: GasAmount(7),
+        n_storage_points: 12,
     }
 }
 

@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use apollo_integration_tests::state_reader::EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT;
 use blockifier::execution::contract_class::TrackedResource;
 use blockifier::test_utils::dict_state_reader::DictStateReader;
 use blockifier::test_utils::get_valid_virtual_os_program_hash;
@@ -9,6 +8,7 @@ use blockifier_test_utils::cairo_versions::{CairoVersion, RunnableCairo1};
 use blockifier_test_utils::calldata::{create_calldata, create_multicall_calldata};
 use blockifier_test_utils::contracts::FeatureContract;
 use blockifier_test_utils::fee_token_addresses::EXPECTED_STRK_FEE_TOKEN_ADDRESS;
+use blockifier_test_utils::proof_flow::EXPECTED_PROOF_FLOW_GENESIS_GLOBAL_ROOT;
 use rstest::rstest;
 use starknet_api::abi::abi_utils::selector_from_name;
 use starknet_api::block::{BlockInfo, BlockNumber, BlockTimestamp};
@@ -308,7 +308,7 @@ async fn prove_and_verify_multicall_tx() {
 }
 
 /// Generates proof fixtures for the proof-flow integration test.
-/// To run manually: `cargo +nightly-2026-01-15 test -p starknet_os_flow_tests --features
+/// To run manually: `cargo +nightly-2026-11-30 test -p starknet_os_flow_tests --features
 /// starknet_transaction_prover/stwo_proving --release generate_proof_fixtures -- --ignored`
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
@@ -345,7 +345,7 @@ async fn generate_proof_fixtures() {
 /// Guards against drift between the STRK fee token address used by the proof-flow integration
 /// test and the one produced by the virtual OS test pipeline. Run with `UPDATE_EXPECT=1` to refresh
 /// the constant in `blockifier_test_utils::fee_token_addresses`, then regenerate the proof fixtures
-/// by running `cargo +nightly-2026-01-15 test -p starknet_os_flow_tests --features
+/// by running `cargo +nightly-2026-11-30 test -p starknet_os_flow_tests --features
 /// starknet_transaction_prover/stwo_proving --release generate_proof_fixtures -- --ignored`.
 #[test]
 fn proof_flow_chain_info_matches_virtual_os_test() {
@@ -358,8 +358,8 @@ fn proof_flow_chain_info_matches_virtual_os_test() {
 
 /// Guards against drift between the genesis global root the proof-flow integration test seeds into
 /// storage and the initial global root produced by the virtual OS test pipeline. Run with
-/// `UPDATE_EXPECT=1` to refresh the constant in `apollo_integration_tests::state_reader`, then
-/// regenerate the proof fixtures by running `cargo +nightly-2026-01-15 test -p
+/// `UPDATE_EXPECT=1` to refresh the constant in `blockifier_test_utils::proof_flow`, then
+/// regenerate the proof fixtures by running `cargo +nightly-2026-11-30 test -p
 /// starknet_os_flow_tests --features starknet_transaction_prover/stwo_proving --release
 /// generate_proof_fixtures -- --ignored`.
 #[tokio::test(flavor = "multi_thread")]
