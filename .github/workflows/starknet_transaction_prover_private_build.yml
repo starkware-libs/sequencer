@@ -5,8 +5,8 @@ name: Starknet-Transaction-Prover-Private-Build
 # tag.
 #
 # This replaces starknet_transaction_prover_docker_publish.yml, which pushes straight to the public
-# registry. Older branches still have that file, so it is disabled in this repository's Actions
-# settings. Do not reuse its name.
+# registry. Older branches still have that file, but it can't publish from here: the public packages
+# give this repository's Actions no access. Do not add it, and do not reuse the file's name.
 on:
   workflow_dispatch:
   push:
