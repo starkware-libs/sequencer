@@ -6,7 +6,7 @@ use cairo_lang_starknet_classes::casm_contract_class::{CasmContractClass, CasmCo
 use cairo_vm::serde::deserialize_program::Identifier;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::relocatable::Relocatable;
-use cairo_vm::vm::vm_core::VirtualMachine;
+use cairo_vm::vm::vm_core::{VirtualMachine, VirtualMachineConfig};
 use rstest::rstest;
 use serde_json;
 use starknet_api::deprecated_contract_class::{ContractClass, EntryPointV0};
@@ -109,9 +109,7 @@ fn get_address_of_nested_fields_without_ptrs(
     }"#;
 
     let identifiers: HashMap<String, Identifier> = serde_json::from_str(identifiers_json).unwrap();
-    let trace_enabled = false;
-    let disable_trace_padding = false;
-    let vm = VirtualMachine::new(trace_enabled, disable_trace_padding); // Dummy VM.
+    let vm = VirtualMachine::new(&VirtualMachineConfig::default()); // Dummy VM.
     let dummy_base_address = Relocatable::from((11, 48)); // This is fetchable from 'wrapper'.
     let base_struct = identifiers.get("DoubleDoublePointWrapper").unwrap();
     let actual_base_address = fetch_nested_fields_address(
