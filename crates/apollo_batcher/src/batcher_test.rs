@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use apollo_batcher_config::config::{BatcherConfig, BatcherDynamicConfig, BatcherStaticConfig};
 use apollo_batcher_types::batcher_types::{
+    BatcherResult,
     CallContractInput,
     DecisionReachedInput,
     DecisionReachedResponse,
@@ -79,6 +80,7 @@ use futures::poll;
 use indexmap::{indexmap, IndexMap, IndexSet};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use mockall::predicate::{always, eq};
+use mockall::Sequence;
 use rstest::rstest;
 use starknet_api::block::{
     BlockFeeMarketInfo,
@@ -1685,6 +1687,65 @@ async fn add_sync_block_sets_the_hash_of_the_parent_block(
         ..Default::default()
     };
     batcher.add_sync_block(sync_block, None).await.unwrap();
+}
+
+#[rstest]
+#[case::below_the_configured_version(StarknetVersion::V0_14_4, Some(DUMMY_BLOCK_HASH), true, Ok(()))]
+#[case::the_configured_version(StarknetVersion::V0_14_5, Some(DUMMY_BLOCK_HASH), false, Ok(()))]
+#[case::below_the_configured_version_without_a_hash(
+    StarknetVersion::V0_14_4,
+    None,
+    false,
+    Err(BatcherError::MissingSyncBlockHash { block_number: INITIAL_HEIGHT })
+)]
+#[tokio::test]
+async fn add_sync_block_stores_the_given_hash_of_a_block_below_the_configured_version(
+    #[case] starknet_version: StarknetVersion,
+    #[case] block_hash: Option<BlockHash>,
+    #[case] expect_stored: bool,
+    #[case] expected_result: BatcherResult<()>,
+) {
+    let height = INITIAL_HEIGHT;
+    let mut storage_reader = MockBatcherStorageReader::new();
+    storage_reader.expect_state_diff_height().returning(move || Ok(height));
+    storage_reader.expect_global_root_height().returning(move || Ok(height));
+    let mut mock_dependencies = MockDependencies { storage_reader, ..Default::default() };
+    mock_dependencies
+        .batcher_config
+        .static_config
+        .commitment_manager_config
+        .first_version_with_calculated_block_hash = Some(StarknetVersion::V0_14_5);
+    // The hash is stored before the block is committed.
+    let mut sequence = Sequence::new();
+    let set_block_hash = mock_dependencies.storage_writer.expect_set_block_hash();
+    if expect_stored {
+        set_block_hash
+            .times(1)
+            .with(eq(height), eq(DUMMY_BLOCK_HASH))
+            .in_sequence(&mut sequence)
+            .returning(|_, _| Ok(()));
+    } else {
+        set_block_hash.never();
+    }
+    mock_dependencies
+        .storage_writer
+        .expect_commit_proposal()
+        .times(usize::from(expected_result.is_ok()))
+        .in_sequence(&mut sequence)
+        .returning(|_, _, _, _, _| Ok(()));
+    mock_dependencies.clients.l1_provider_client.expect_commit_block().returning(|_, _, _| Ok(()));
+    let mut batcher = create_batcher(mock_dependencies).await;
+
+    let sync_block = SyncBlock {
+        block_header_without_hash: BlockHeaderWithoutHash {
+            block_number: height,
+            starknet_version,
+            ..Default::default()
+        },
+        block_hash,
+        ..Default::default()
+    };
+    assert_eq!(batcher.add_sync_block(sync_block, None).await, expected_result);
 }
 
 #[rstest]

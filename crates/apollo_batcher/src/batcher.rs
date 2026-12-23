@@ -953,7 +953,7 @@ impl Batcher {
             l1_transaction_hashes,
             block_header_without_hash,
             block_header_commitments,
-            block_hash: _,
+            block_hash,
         } = sync_block;
         let block_number = block_header_without_hash.block_number;
 
@@ -1017,6 +1017,18 @@ impl Batcher {
             );
             StorageCommitmentBlockHash::ParentHash(block_header_without_hash.parent_hash)
         };
+
+        let commitment_manager_config = &self.config.static_config.commitment_manager_config;
+        if !commitment_manager_config
+            .is_block_hash_calculated(block_header_without_hash.starknet_version)
+        {
+            let block_hash =
+                block_hash.ok_or(BatcherError::MissingSyncBlockHash { block_number })?;
+            self.storage_writer.set_block_hash(height, block_hash).map_err(|err| {
+                error!("Failed to set the hash of block {block_number}: {err}");
+                BatcherError::InternalError
+            })?;
+        }
 
         let optional_state_diff_commitment = match &storage_commitment_block_hash {
             StorageCommitmentBlockHash::ParentHash(_) => None,
