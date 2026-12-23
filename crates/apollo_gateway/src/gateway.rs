@@ -138,6 +138,9 @@ pub struct GenericGateway<
     // Bounds the number of concurrent Sierra-to-CASM compilations triggered by declare
     // transactions. Shared across all clones of the gateway so the limit is process-global.
     declare_compilation_semaphore: Arc<Semaphore>,
+    // Bounds the number of concurrent proof verifications triggered by transactions carrying a
+    // proof. Shared across all clones of the gateway so the limit is process-global.
+    proof_verification_semaphore: Arc<Semaphore>,
 }
 
 impl<
@@ -161,6 +164,8 @@ impl<
     ) -> Self {
         let declare_compilation_semaphore =
             Arc::new(Semaphore::new(config.static_config.max_concurrent_declare_compilations));
+        let proof_verification_semaphore =
+            Arc::new(Semaphore::new(config.static_config.max_concurrent_proof_verifications));
         Self {
             config: Arc::new(config.clone()),
             stateless_tx_validator,
@@ -183,6 +188,7 @@ impl<
             transaction_converter,
             proof_archive_writer,
             declare_compilation_semaphore,
+            proof_verification_semaphore,
         }
     }
 }
@@ -242,7 +248,10 @@ impl<
         }
 
         // Perform stateless validations.
-        self.stateless_tx_validator.validate(&tx)?;
+        self.stateless_tx_validator
+            .validate(&tx)
+            .map_err(StarknetError::from)
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
 
         let tx_signature = tx.signature().clone();
 
@@ -259,8 +268,10 @@ impl<
             None
         };
 
-        let (internal_tx, executable_tx, proof_data) =
-            self.convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature).await?;
+        let (internal_tx, executable_tx, proof_data) = self
+            .convert_rpc_tx_to_internal_and_executable_txs(tx, &tx_signature)
+            .await
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
         drop(compilation_permit);
 
         let mut stateful_transaction_validator = self
@@ -274,6 +285,13 @@ impl<
 
         let nonce = stateful_transaction_validator
             .extract_state_nonce_and_run_validations(&executable_tx, self.mempool_client.clone())
+            .await
+            .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
+
+        // The proof is verified only after account validation, so that the expensive verification
+        // is not spent on transactions the account rejects.
+        let proof_data = self
+            .verify_proof(proof_data, &tx_signature)
             .await
             .inspect_err(|e| metric_counters.record_add_tx_failure(e))?;
 
@@ -452,18 +470,13 @@ impl<
         (InternalRpcTransaction, AccountTransaction, Option<(ProofFacts, Proof)>),
         StarknetError,
     > {
-        let (internal_tx, verification_handle) =
+        let (internal_tx, proof_data) =
             self.transaction_converter.convert_rpc_tx_to_internal_rpc_tx(tx).await.map_err(
                 |e| {
                     warn!("Failed to convert RPC transaction to internal RPC transaction: {}", e);
                     transaction_converter_err_to_deprecated_gw_err(tx_signature, e)
                 },
             )?;
-
-        // Await the verification task immediately.
-        let proof_data = self
-            .await_verification_task_and_extract_proof_data(verification_handle, tx_signature)
-            .await?;
 
         let executable_tx = self
             .transaction_converter
@@ -476,17 +489,31 @@ impl<
 
         Ok((internal_tx, executable_tx, proof_data))
     }
-    async fn await_verification_task_and_extract_proof_data(
+
+    /// Verifies the proof in `proof_data` and returns it back; `None` means the transaction has no
+    /// proof to verify.
+    async fn verify_proof(
         &self,
-        verification_handle: Option<VerificationHandle>,
+        proof_data: Option<(ProofFacts, Proof)>,
         tx_signature: &TransactionSignature,
     ) -> Result<Option<(ProofFacts, Proof)>, StarknetError> {
-        let Some(handle) = verification_handle else {
+        let Some((proof_facts, proof)) = proof_data else {
             return Ok(None);
         };
 
-        handle
-            .verification_task
+        // Each proof verification holds a large amount of memory. Reject transactions carrying a
+        // proof if there are too many proofs being verified in parallel. The verification is
+        // awaited to completion, so holding the permit across it bounds the running
+        // verifications; this relies on `add_tx` not being cancelled mid-flight, which holds
+        // because the component server runs each request to completion in its own task.
+        let _verification_permit = self
+            .proof_verification_semaphore
+            .try_acquire()
+            .map_err(|_| StarknetError::too_many_concurrent_proof_verifications())?;
+
+        let VerificationHandle { proof_facts, proof, verification_task } =
+            self.transaction_converter.spawn_proof_verification(proof_facts, proof);
+        verification_task
             .await
             .map_err(|e| {
                 warn!("Proof verification task panicked: {}", e);
@@ -497,7 +524,7 @@ impl<
                 transaction_converter_err_to_deprecated_gw_err(tx_signature, e)
             })?;
 
-        Ok(Some((handle.proof_facts, handle.proof)))
+        Ok(Some((proof_facts, proof)))
     }
 }
 

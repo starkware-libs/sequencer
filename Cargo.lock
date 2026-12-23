@@ -98,17 +98,6 @@ dependencies = [
 
 [[package]]
 name = "ahash"
-version = "0.7.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "891477e0c6a8957309ee5c45a6368af3ae14bb510732d2684ffa19af310920f9"
-dependencies = [
- "getrandom 0.2.16",
- "once_cell",
- "version_check",
-]
-
-[[package]]
-name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a15f179cd60c4584b8a8c596927aadc462e27f2ca70c04e0071964a73ba7a75"
@@ -1189,9 +1178,13 @@ dependencies = [
  "apollo_sierra_compilation_config",
  "assert_matches",
  "async-trait",
+ "cairo-lang-casm",
  "cairo-lang-starknet-classes",
+ "cairo-lang-utils",
+ "cairo-vm",
  "expect-test",
  "mempool_test_utils",
+ "num-bigint",
  "pretty_assertions",
  "regex",
  "serde_json",
@@ -1793,7 +1786,6 @@ dependencies = [
  "blockifier_test_utils",
  "cairo-lang-starknet-classes",
  "clap",
- "expect-test",
  "futures",
  "hex",
  "http 1.3.1",
@@ -2952,7 +2944,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3df4dcc01ff89867cd86b0da835f23c3f02738353aaee7dde7495af71363b8d5"
 dependencies = [
- "ark-ec 0.5.0",
+ "ark-ec",
  "ark-ff 0.5.0",
  "ark-serialize 0.5.0",
  "ark-std 0.5.0",
@@ -2964,36 +2956,15 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43d68f2d516162846c1238e755a7c4d131b892b70cc70c471a8e3ca3ed818fce"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
  "ark-ff 0.5.0",
- "ark-poly 0.5.0",
+ "ark-poly",
  "ark-serialize 0.5.0",
  "ark-std 0.5.0",
  "educe 0.6.0",
  "fnv",
  "hashbrown 0.15.5",
  "itertools 0.13.0",
- "num-bigint",
- "num-integer",
- "num-traits",
- "zeroize",
-]
-
-[[package]]
-name = "ark-ec"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8352a2b2aedf6ba2cc38f7520fc51191d518dde96175c729af19f2d059f191c4"
-dependencies = [
- "ahash 0.8.12",
- "ark-ff 0.6.0",
- "ark-poly 0.6.0",
- "ark-serialize 0.6.0",
- "ark-std 0.6.0",
- "educe 0.6.0",
- "fnv",
- "hashbrown 0.17.1",
- "itertools 0.14.0",
  "num-bigint",
  "num-integer",
  "num-traits",
@@ -3172,7 +3143,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "579305839da207f02b89cd1679e50e67b4331e2f9294a57693e5051b7703fe27"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
  "ark-ff 0.5.0",
  "ark-serialize 0.5.0",
  "ark-std 0.5.0",
@@ -3182,40 +3153,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "ark-poly"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75f55af10b672002b8d953e230282c51206842e20e5791a94432219b4201de5c"
-dependencies = [
- "ahash 0.8.12",
- "ark-ff 0.6.0",
- "ark-serialize 0.6.0",
- "ark-std 0.6.0",
- "educe 0.6.0",
- "fnv",
- "hashbrown 0.17.1",
-]
-
-[[package]]
 name = "ark-secp256k1"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8bd211c48debd3037b48873a7aa22c3aba034e83388aa4124795c9f220b88c7"
 dependencies = [
- "ark-ec 0.5.0",
+ "ark-ec",
  "ark-ff 0.5.0",
  "ark-std 0.5.0",
-]
-
-[[package]]
-name = "ark-secp256k1"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a41b34e9124731f4834db5a8f92ce085a47cd6f006fdb50359ea508d6256341d"
-dependencies = [
- "ark-ec 0.6.0",
- "ark-ff 0.6.0",
- "ark-std 0.6.0",
 ]
 
 [[package]]
@@ -3224,20 +3169,9 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5cf8be5820de567729bfa73a410ddd07cec8ad102d9a4bf61fd6b2e60db264e8"
 dependencies = [
- "ark-ec 0.5.0",
+ "ark-ec",
  "ark-ff 0.5.0",
  "ark-std 0.5.0",
-]
-
-[[package]]
-name = "ark-secp256r1"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8e7450e67fdd507af9e1b70dbabffe335d425cbcdeb531b8979b3a8e838fd78"
-dependencies = [
- "ark-ec 0.6.0",
- "ark-ff 0.6.0",
- "ark-std 0.6.0",
 ]
 
 [[package]]
@@ -3934,10 +3868,10 @@ dependencies = [
  "apollo_compile_to_native_types",
  "apollo_infra_utils",
  "apollo_metrics",
- "ark-ec 0.5.0",
+ "ark-ec",
  "ark-ff 0.5.0",
- "ark-secp256k1 0.5.0",
- "ark-secp256r1 0.5.0",
+ "ark-secp256k1",
+ "ark-secp256r1",
  "assert_matches",
  "blockifier_test_utils",
  "cached",
@@ -4255,7 +4189,7 @@ checksum = "ade8366b8bd5ba243f0a58f036cc0ca8a2f069cff1a2351ef1cac6b083e16fc0"
 [[package]]
 name = "cairo-air"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "bincode",
  "bzip2",
@@ -4278,9 +4212,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-casm"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a1076d396740683f58731fa52a6e64bf2cfaa0499bc4501928ff1ea6f9047eb"
+checksum = "3f86f6cadd434436b7dd5cb1ea8a651c35294fea4ae7f7a3807b2ec7627e5dc1"
 dependencies = [
  "cairo-lang-utils",
  "indoc 2.0.7",
@@ -4292,10 +4226,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "cairo-lang-compiler"
-version = "2.19.6"
+name = "cairo-lang-casm-run"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "187493915f2cd9bd46fd1d2cfd7b07e27b8883388e899bb26b1bab41be62656e"
+checksum = "83ef1d1aed59217370da586b396c34f65be0f81c64819c33b9ef7d4aebcd9a41"
+dependencies = [
+ "cairo-lang-casm",
+ "cairo-lang-sierra",
+ "cairo-lang-utils",
+ "cairo-vm",
+ "itertools 0.15.0",
+ "lambdaworks-math",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "rand 0.10.1",
+ "starknet-types-core",
+]
+
+[[package]]
+name = "cairo-lang-compiler"
+version = "2.23.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a265266c99294c73c12e7959114abe6a6c978767fc957f8db3f010b64e1b0e2e"
 dependencies = [
  "anyhow",
  "cairo-lang-defs",
@@ -4320,9 +4273,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-debug"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16f8a0707696191475669d8c4552ed3940eace6f5d0486d4d06c01603b070ef8"
+checksum = "c756f1670bc13c5a76968812d278e57a967a6be5f689e5cbaaa8027d64a3485e"
 dependencies = [
  "cairo-lang-utils",
  "id-arena",
@@ -4331,9 +4284,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-defs"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "004cdda7f7d9bb966c9747aa2344e1ec9a09739f79e9413657909ba252fa53c6"
+checksum = "c9c1384d61d4b27711fd79eb9ccdf4d0b0497e3a4916e0d1ac9d3b5be599a646"
 dependencies = [
  "cairo-lang-debug",
  "cairo-lang-diagnostics",
@@ -4342,33 +4295,34 @@ dependencies = [
  "cairo-lang-proc-macros",
  "cairo-lang-syntax",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "postcard",
  "salsa",
  "serde",
+ "thiserror 2.0.18",
  "typetag",
  "xxhash-rust",
 ]
 
 [[package]]
 name = "cairo-lang-diagnostics"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "811d0f305ecf94c9467b5a0801f4d3b6e6d11deca8e6da5bb476d8b97acf37c1"
+checksum = "7ee828bf8402f5f917b499504f16ee717df58a51c70eee39e15fc05c77288128"
 dependencies = [
  "cairo-lang-debug",
  "cairo-lang-filesystem",
  "cairo-lang-proc-macros",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "salsa",
 ]
 
 [[package]]
 name = "cairo-lang-eq-solver"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "241a0393a154816866ce839339806fbd8faac5f310bc7b0d977ee58150b21a0b"
+checksum = "20cb9a7907d20572a27b35ccd22116a3ebcf22e16051e9610713c4266b655716"
 dependencies = [
  "cairo-lang-utils",
  "good_lp",
@@ -4376,9 +4330,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-executable"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bdb7352410d21090114919451229f5d4faaa29944eb1ee69146e590b9ced14c5"
+checksum = "1d34727067515b5d33d72e125da364c24e09d1a0adc5a08343fe93a8e96a2bc7"
 dependencies = [
  "anyhow",
  "cairo-lang-casm",
@@ -4393,7 +4347,7 @@ dependencies = [
  "cairo-lang-sierra-to-casm",
  "cairo-lang-utils",
  "cairo-vm",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "salsa",
  "serde",
  "serde_json",
@@ -4401,24 +4355,24 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-executable-plugin"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fb0752367e2845fc025dd7dd5c35f79c6f85d9b28f1fd09baea8a152cd5d4d5"
+checksum = "0f69a6d498abf11164d3d430fc6128f72fabf81a3e1cbefdcdb8f534786b0656"
 dependencies = [
  "cairo-lang-defs",
  "cairo-lang-filesystem",
  "cairo-lang-semantic",
  "cairo-lang-syntax",
  "indoc 2.0.7",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "salsa",
 ]
 
 [[package]]
 name = "cairo-lang-execute-utils"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "601aace03b3a80e6a1d466a54952607df6acab22d8d41ce36b25936c1224501d"
+checksum = "ea5b7203a1254d3023ababbe69b1959a76fd0a903c86ad903d50c98fa0af072a"
 dependencies = [
  "anyhow",
  "cairo-lang-casm",
@@ -4432,14 +4386,14 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-filesystem"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8410b5def1cd23d9b230fce89e4f65f49862f007cd47416c520e291465a599c6"
+checksum = "1a23bf7d9c4caad3ba97f3a88705340d877403e2af3c22090cef0f9e7f7690db"
 dependencies = [
  "cairo-lang-debug",
  "cairo-lang-proc-macros",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "path-clean",
  "salsa",
  "semver 1.0.27",
@@ -4450,9 +4404,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-formatter"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e14a73a0d5dbddf2bb2251c75980331991a27a03608270974a9b8431243d9727"
+checksum = "8cfb93f671283a98c1ac25b8f744ff7d9d60e00c4145436df5f34b68b1079335"
 dependencies = [
  "anyhow",
  "cairo-lang-diagnostics",
@@ -4462,7 +4416,7 @@ dependencies = [
  "cairo-lang-utils",
  "diffy",
  "ignore",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "salsa",
  "serde",
  "thiserror 2.0.18",
@@ -4470,9 +4424,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-lowering"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c5e842a3d8f7107fa4fceeaf2c31efb6e20e2cc9e4f19d6d50794d6d090bc8c"
+checksum = "18a270cfa185f8f7ad6851ab8b57a590e446a42323711e1652b39b7c81538e44"
 dependencies = [
  "assert_matches",
  "cairo-lang-debug",
@@ -4485,12 +4439,11 @@ dependencies = [
  "cairo-lang-utils",
  "id-arena",
  "indent",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "log",
  "num-bigint",
  "num-integer",
  "num-traits",
- "postcard",
  "salsa",
  "serde",
  "starknet-types-core",
@@ -4500,9 +4453,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-parser"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b1236e841cc15a65b876984ec9286ebf40419128aef690ef882c6e89bdc2d43"
+checksum = "c47b1447c301d755c4c04259ae6d26ed2c03e69ab432681b28f9f0ff0a78ee16"
 dependencies = [
  "cairo-lang-diagnostics",
  "cairo-lang-filesystem",
@@ -4511,7 +4464,7 @@ dependencies = [
  "cairo-lang-syntax-codegen",
  "cairo-lang-utils",
  "colored 3.0.0",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "salsa",
@@ -4520,9 +4473,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-plugins"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cc36a2d9ecd579e130d4980ea88a7a7257878d0a1568f93e836d3d5edbf2572"
+checksum = "3de35f442340caea4fc11d9132e0d5e08259399df51c0c7ce054a2d4e292fe10"
 dependencies = [
  "cairo-lang-defs",
  "cairo-lang-diagnostics",
@@ -4532,7 +4485,7 @@ dependencies = [
  "cairo-lang-utils",
  "indent",
  "indoc 2.0.7",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "salsa",
 ]
 
@@ -4544,22 +4497,22 @@ checksum = "123ac0ecadf31bacae77436d72b88fa9caef2b8e92c89ce63a125ae911a12fae"
 
 [[package]]
 name = "cairo-lang-proc-macros"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34d23c7ed4db60437d5206a49e83f7ca3b6ae2150cc5ffc1620149b6af0284a5"
+checksum = "d20c36570b4895e3bd22e1ca84138ffc99699191c51cef8ede6891aa48b1fc42"
 dependencies = [
  "cairo-lang-debug",
  "proc-macro2",
  "quote",
  "salsa",
- "syn 2.0.110",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "cairo-lang-project"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ca37fc1b2baf5c6417a22dc7d731b26683c1f01bd21765fdec883974507e92a"
+checksum = "e0c566cfe4caec99e55e166aee07f57331c400319607d79712cc61eaa5e503be"
 dependencies = [
  "cairo-lang-filesystem",
  "cairo-lang-utils",
@@ -4570,9 +4523,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-runnable-utils"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8caf4a35e0f055147d1614114ac311f346951883ffaa4e2adc3ef699520950b"
+checksum = "9f4139836c7f3e942e63a08f7e99d6dc53398c1f3dd4b803ed741bb2753c993d"
 dependencies = [
  "cairo-lang-casm",
  "cairo-lang-sierra",
@@ -4587,14 +4540,12 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-runner"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5cf845464abb3c5b896f46fe880fd75d87d466f4b6d43717e97f231b9656d627"
+checksum = "09a39670c60b5e03c91ad9e8385e75ebfcd4e7cee8bf3b077005c1dc9b03bc56"
 dependencies = [
- "ark-ff 0.6.0",
- "ark-secp256k1 0.6.0",
- "ark-secp256r1 0.6.0",
  "cairo-lang-casm",
+ "cairo-lang-casm-run",
  "cairo-lang-lowering",
  "cairo-lang-runnable-utils",
  "cairo-lang-sierra",
@@ -4604,12 +4555,11 @@ dependencies = [
  "cairo-lang-utils",
  "cairo-vm",
  "clap",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "keccak 0.2.0",
+ "lambdaworks-math",
  "num-bigint",
- "num-integer",
  "num-traits",
- "rand 0.10.1",
  "salsa",
  "serde",
  "sha2 0.11.0",
@@ -4619,9 +4569,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-semantic"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "719d2401988afbdef15b75b439a0d5e3d2599f326c5d0780126ac6e9d2269f9f"
+checksum = "b87ebe9bc551d3ec0e75999f73828a60bb8255c17ff7dcf5760602eea453af57"
 dependencies = [
  "cairo-lang-debug",
  "cairo-lang-defs",
@@ -4635,10 +4585,10 @@ dependencies = [
  "cairo-lang-utils",
  "id-arena",
  "indoc 2.0.7",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
+ "num-integer",
  "num-traits",
- "postcard",
  "salsa",
  "serde",
  "sha3 0.12.0",
@@ -4649,16 +4599,16 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae24225a6cdd16a63b593ddbaa8a35b550b35bf3d8430db6da5775475c28a98e"
+checksum = "15ad141ada844430975238ab538318cf6473de653732ccbd64315bfebbb7dadd"
 dependencies = [
  "anyhow",
  "cairo-lang-utils",
  "const-fnv1a-hash",
- "convert_case 0.11.0",
+ "convert_case 0.12.0",
  "derivative",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "lalrpop",
  "lalrpop-util",
  "num-bigint",
@@ -4675,15 +4625,15 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra-ap-change"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "483f8bdcfc7dda3a2ea5e2cb06fe35e6b811086c2df59284c53799871e4c360d"
+checksum = "020058c38ce00280dc27dad6c4ecd8884e71c77ed4daadc0046403c01fbd7b41"
 dependencies = [
  "cairo-lang-eq-solver",
  "cairo-lang-sierra",
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "thiserror 2.0.18",
@@ -4691,15 +4641,15 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra-gas"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1dcd709e2a5e4e0a6b30a005259e86e76aa54c9c707e5e38e6ccd82aed66f91e"
+checksum = "e883996781b4e6b8010a393074208692efd4ebc546578bd2f197fea6febeb9bd"
 dependencies = [
  "cairo-lang-eq-solver",
  "cairo-lang-sierra",
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "thiserror 2.0.18",
@@ -4707,9 +4657,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra-generator"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b695a2553f153c53135ebd8c15ffb82453dd33955f53f2acd7803f47aedbef6"
+checksum = "a00776a3e364d3c4ede204239a93e24cb39cf484f1d6273f4fac1c81eb0516cb"
 dependencies = [
  "cairo-lang-debug",
  "cairo-lang-defs",
@@ -4721,7 +4671,8 @@ dependencies = [
  "cairo-lang-sierra",
  "cairo-lang-syntax",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
+ "num-bigint",
  "num-traits",
  "rayon",
  "salsa",
@@ -4732,9 +4683,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra-to-casm"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c7386d557a5aedfd8c8acab39d38037655d4e9e6f9f2e89734b9f0e603dd39a"
+checksum = "c87ae7c12413da15957b0d7a70236cf9975dc6ca34e14cb65ca38597ae40e20b"
 dependencies = [
  "assert_matches",
  "cairo-lang-casm",
@@ -4744,7 +4695,7 @@ dependencies = [
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
  "indoc 2.0.7",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "starknet-types-core",
@@ -4753,9 +4704,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-sierra-type-size"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea0d39a61eae3a45448608f533e1b92c7ddf783804a91c8517da29ad546c0ca5"
+checksum = "9846cceee66af81694ca23af1b49913bb2cd82cc392e514d5e76dc51139e96d0"
 dependencies = [
  "cairo-lang-sierra",
  "cairo-lang-utils",
@@ -4763,9 +4714,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-starknet"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f3000b7d04fc499668b4b9e0e5885b6629f1b546fad5e05b1e7e073fec95469"
+checksum = "6013aa269a852807758637cd99749dff940beecf42e73c01eab785fd71dc8b73"
 dependencies = [
  "anyhow",
  "cairo-lang-compiler",
@@ -4784,7 +4735,7 @@ dependencies = [
  "const_format",
  "indent",
  "indoc 2.0.7",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "rayon",
  "salsa",
  "serde",
@@ -4796,17 +4747,17 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-starknet-classes"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53de5bda72f9cd7fa71bdc7038f8345856de9ddc0dc76dac4d454e9c663cd520"
+checksum = "09feaa3a944e6f4bc2bc618253abd2ce992d98dc30265f0a1ae0c88fce930df6"
 dependencies = [
  "cairo-lang-casm",
  "cairo-lang-sierra",
  "cairo-lang-sierra-to-casm",
  "cairo-lang-sierra-type-size",
  "cairo-lang-utils",
- "convert_case 0.11.0",
- "itertools 0.14.0",
+ "convert_case 0.12.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-integer",
  "num-traits",
@@ -4820,16 +4771,17 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-syntax"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3721f641ce7393a760971f7e847ba3bff7d0ccc2bba720872da812d430159403"
+checksum = "d615fcf60fff30e4c3a7fa95e7198c23cecaed119e96e9ebdc3c24615b9e3e4b"
 dependencies = [
+ "assert_matches",
  "cairo-lang-debug",
  "cairo-lang-filesystem",
  "cairo-lang-primitive-token",
  "cairo-lang-proc-macros",
  "cairo-lang-utils",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "salsa",
@@ -4839,9 +4791,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-syntax-codegen"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e93d00ff23e2273d3cbe347a864ccd50a1f086392e802a229285111b25ab31b4"
+checksum = "7a42eaa05424dfbba956973d791e0ab1c5661db6910fb0e0f6c4fb0ac9227056"
 dependencies = [
  "genco",
  "xshell",
@@ -4849,9 +4801,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-test-utils"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "887d5691e6cac7fad399520d8f77f00aab446d0ed19a89bd8785fe08f50e2460"
+checksum = "553bff9f77255e0b66b252120ecb4d3d4344a79c08c8a793ebb15c6f9b3b5797"
 dependencies = [
  "cairo-lang-formatter",
  "cairo-lang-proc-macros",
@@ -4863,17 +4815,19 @@ dependencies = [
 
 [[package]]
 name = "cairo-lang-utils"
-version = "2.19.6"
+version = "2.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43db0997c1bde89a70e27bb89de63b4084bbe6080e641efb6344f329b6e3c75e"
+checksum = "4c89327a3e80f43d127a2000c0a2bfca10c9a3defdecc41614f9020fe62e1416"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap 2.14.0",
- "itertools 0.14.0",
+ "itertools 0.15.0",
  "num-bigint",
  "num-traits",
  "parity-scale-codec",
  "salsa",
+ "salsa-macro-rules",
+ "salsa-macros",
  "schemars 1.1.0",
  "serde",
  "smol_str",
@@ -4885,15 +4839,15 @@ dependencies = [
 
 [[package]]
 name = "cairo-native"
-version = "0.9.0-rc.9"
+version = "0.9.0-rc.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "385a19aa0c7e747f8d1228c3278a556252c61353f98eac1cc5258f8bfe6409bc"
+checksum = "7a30104b39b8705d54b9a6855f4483ec784f7c30f5cd0fe80c9bd40e3c0cefae"
 dependencies = [
  "aquamarine",
- "ark-ec 0.5.0",
+ "ark-ec",
  "ark-ff 0.5.0",
- "ark-secp256k1 0.5.0",
- "ark-secp256r1 0.5.0",
+ "ark-secp256k1",
+ "ark-secp256r1",
  "bumpalo",
  "cairo-lang-lowering",
  "cairo-lang-runner",
@@ -4932,35 +4886,8 @@ dependencies = [
 
 [[package]]
 name = "cairo-program-runner-lib"
-version = "1.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ea514a5d0257c2b2abc19433cbb317c00606149c9187760f48368f2c9cd6223"
-dependencies = [
- "anyhow",
- "cairo-lang-casm",
- "cairo-lang-executable",
- "cairo-lang-execute-utils",
- "cairo-lang-runner",
- "cairo-lang-utils",
- "cairo-vm",
- "clap",
- "num-bigint",
- "num-traits",
- "regex",
- "serde",
- "serde_json",
- "sonic-rs",
- "starknet-crypto 0.8.1",
- "starknet-types-core",
- "thiserror 1.0.69",
- "thiserror-no-std",
- "tracing",
-]
-
-[[package]]
-name = "cairo-program-runner-lib"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "anyhow",
  "cairo-lang-casm",
@@ -4985,9 +4912,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-starknet-syscalls"
-version = "0.9.0-rc.9"
+version = "0.9.0-rc.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a1745da5bd68f092189b800561932ac88d8d5896e5c35bdde85e9fbd61988b6"
+checksum = "bf39ac570d9f629dc24fb720b47741f8f5fcabf1adeaa9fd2ea93ae7daa52564"
 dependencies = [
  "serde",
  "starknet-types-core",
@@ -4995,9 +4922,9 @@ dependencies = [
 
 [[package]]
 name = "cairo-vm"
-version = "3.2.0"
+version = "4.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38fb2559063ab5f35c1596b6b79a8a18809306a419a3cbd141c2149639386da9"
+checksum = "74b6a3930157cde0c73e9d7cbef57912633bcd02b54a1baf4eea2d12b1a46c9f"
 dependencies = [
  "anyhow",
  "bitvec",
@@ -5021,7 +4948,7 @@ dependencies = [
  "starknet-types-core",
  "thiserror 2.0.18",
  "tracing",
- "zip",
+ "zip 9.4.1",
 ]
 
 [[package]]
@@ -5177,7 +5104,7 @@ dependencies = [
 [[package]]
 name = "circuit-cairo-verifier"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "cairo-air",
  "circuit-common",
@@ -5196,7 +5123,7 @@ dependencies = [
 [[package]]
 name = "circuit-common"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuits",
  "circuits-stark-verifier",
@@ -5209,7 +5136,7 @@ dependencies = [
 [[package]]
 name = "circuit-prover"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuit-common",
  "circuit-verifier",
@@ -5231,7 +5158,7 @@ dependencies = [
 [[package]]
 name = "circuit-registry"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuit-common",
  "leaf-proof-format",
@@ -5245,7 +5172,7 @@ dependencies = [
 [[package]]
 name = "circuit-serialize"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuits",
  "circuits-stark-verifier",
@@ -5255,7 +5182,7 @@ dependencies = [
 [[package]]
 name = "circuit-verifier"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuit-common",
  "circuits",
@@ -5270,7 +5197,7 @@ dependencies = [
 [[package]]
 name = "circuits"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "blake2",
  "hashbrown 0.16.0",
@@ -5284,7 +5211,7 @@ dependencies = [
 [[package]]
 name = "circuits-stark-verifier"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "circuits",
  "hashbrown 0.16.0",
@@ -5378,7 +5305,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.48.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5387,7 +5314,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fde0e0ec90c9dfb3b4b1a0891a7dcd0e2bffde2f7efed5fe7c9bb00e5bfb915e"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5536,9 +5463,9 @@ dependencies = [
 
 [[package]]
 name = "convert_case"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "affbf0190ed2caf063e3def54ff444b449371d55c58e513a95ab98eca50adb49"
+checksum = "1af709f1f33454bf52eadfc8c78b3b9ef9cb26fb54d16dc9cd9a7299f899fd1b"
 dependencies = [
  "unicode-segmentation",
 ]
@@ -5961,7 +5888,7 @@ dependencies = [
  "cfg-if",
  "crossbeam-utils",
  "hashbrown 0.14.5",
- "lock_api",
+ "lock_api 0.4.14",
  "once_cell",
  "parking_lot_core 0.9.12",
 ]
@@ -6467,7 +6394,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6521,9 +6448,9 @@ dependencies = [
 
 [[package]]
 name = "ethnum"
-version = "1.5.2"
+version = "1.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca81e6b4777c89fd810c25a4be2b1bd93ea034fbe58e6a75216a34c6b82c539b"
+checksum = "40404c3f5f511ec4da6fe866ddf6a717c309fdbb69fbbad7b0f3edab8f2e835f"
 
 [[package]]
 name = "event-listener"
@@ -6682,6 +6609,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bfe33edd8e85a12a67454e37f8c75e730830d83e313556ab9ebf9ee7fbeb3bfb"
 dependencies = [
  "crc32fast",
+ "libz-rs-sys",
  "miniz_oxide",
 ]
 
@@ -6899,24 +6827,24 @@ checksum = "42012b0f064e01aa58b545fe3727f90f7dd4020f4a3ea735b50344965f5a57e9"
 
 [[package]]
 name = "genco"
-version = "0.19.0"
+version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ab846431e5d637791b3279e7242fe2b21e11c3d8b4cf6a99f645c5f16ba7c0"
+checksum = "02ec52e6e634c8e0e2f507a7f66ce2aaaeaaf86dadc278893b8b9a489b04c61c"
 dependencies = [
  "genco-macros",
- "relative-path",
+ "relative-path 2.0.4",
  "smallvec",
 ]
 
 [[package]]
 name = "genco-macros"
-version = "0.19.0"
+version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c42a1fe5a699c7f1d36ea6e04ed680a5c787cabff4b610ae3b8954ea3bcefec1"
+checksum = "ed94ff6bef9533105dd90a7652c7d265109988749244e087b1dafbe875602225"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.110",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -7004,9 +6932,9 @@ dependencies = [
 
 [[package]]
 name = "good_lp"
-version = "1.14.2"
+version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "776aa1ba88ac058e78408c17f4dbff826a51ae08ed6642f71ca0edd7fe9383f3"
+checksum = "745190412d5ff4a54335cd16229a475ad3fb8f5474a5c1358292d62932187ea7"
 dependencies = [
  "fnv",
  "microlp",
@@ -7161,9 +7089,6 @@ name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
-dependencies = [
- "ahash 0.7.8",
-]
 
 [[package]]
 name = "hashbrown"
@@ -7177,7 +7102,8 @@ version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
+ "allocator-api2",
 ]
 
 [[package]]
@@ -7232,6 +7158,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7382cf6263419f2d8df38c55d7da83da5c18aef87fc7a7fc1fb1e344edfe14c1"
 dependencies = [
  "hashbrown 0.15.5",
+]
+
+[[package]]
+name = "hashlink"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
+dependencies = [
+ "hashbrown 0.17.1",
 ]
 
 [[package]]
@@ -7611,8 +7546,8 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2 0.5.10",
- "system-configuration 0.5.1",
+ "socket2 0.6.4",
+ "system-configuration 0.6.1",
  "tokio",
  "tower-service",
  "tracing",
@@ -7993,12 +7928,9 @@ checksum = "8bb03732005da905c88227371639bf1ad885cc712789c011c31c5fb3ab3ccf02"
 
 [[package]]
 name = "intrusive-collections"
-version = "0.9.7"
+version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "189d0897e4cbe8c75efedf3502c18c887b05046e59d28404d4d8e46cbc4d1e86"
-dependencies = [
- "memoffset 0.9.1",
-]
+checksum = "4275b20e6057cd7733fd8df8a5a31701e4fe44497dad0f3fa0e1c4fb971506be"
 
 [[package]]
 name = "inventory"
@@ -8045,7 +7977,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8095,6 +8027,15 @@ name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+dependencies = [
+ "either",
+]
+
+[[package]]
+name = "itertools"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
 dependencies = [
  "either",
 ]
@@ -8478,7 +8419,7 @@ version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a071f4f7efc9a9118dfb627a0a94ef247986e1ab8606a4c806ae2b3aa3b6978"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
  "anyhow",
  "base64 0.21.7",
  "bytecount",
@@ -8649,7 +8590,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 [[package]]
 name = "leaf-proof-format"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "serde",
  "serde_with",
@@ -8658,10 +8599,10 @@ dependencies = [
 [[package]]
 name = "leaf-prover"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "cairo-air",
- "cairo-program-runner-lib 2.4.0",
+ "cairo-program-runner-lib",
  "cairo-vm",
  "circuit-cairo-verifier",
  "circuit-common",
@@ -8697,9 +8638,9 @@ checksum = "0864a00c8d019e36216b69c2c4ce50b83b7bd966add3cf5ba554ec44f8bebcf5"
 
 [[package]]
 name = "libc"
-version = "0.2.186"
+version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libloading"
@@ -9163,6 +9104,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libz-rs-sys"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c10501e7805cee23da17c7790e59df2870c0d4043ec6d03f67d31e2b53e77415"
+dependencies = [
+ "zlib-rs",
+]
+
+[[package]]
 name = "libz-sys"
 version = "1.1.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9213,6 +9163,15 @@ name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
@@ -9442,7 +9401,7 @@ version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "25dea7ac8057892855ec285c440160265225438c3c45072613c25a4b26e98ef5"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
  "portable-atomic",
 ]
 
@@ -9485,12 +9444,13 @@ dependencies = [
 
 [[package]]
 name = "microlp"
-version = "0.2.11"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51d1790c73b93164ff65868f63164497cb32339458a9297e17e212d91df62258"
+checksum = "458ed987196f802dc47c69d4c5afcd19002d6c1c5f8f75c76d129bcf2425057a"
 dependencies = [
  "log",
  "sprs",
+ "web-time",
 ]
 
 [[package]]
@@ -9852,6 +9812,18 @@ name = "nix"
 version = "0.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74523f3a35e05aba87a1d978330aef40f67b0304ac79c1c00b294c9830543db6"
+dependencies = [
+ "bitflags 2.10.0",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf20d2fde8ff38632c426f1165ed7436270b44f199fc55284c38276f9db47c3d"
 dependencies = [
  "bitflags 2.10.0",
  "cfg-if",
@@ -10423,6 +10395,7 @@ dependencies = [
  "metrics-exporter-prometheus",
  "mockall",
  "pretty_assertions",
+ "reqwest 0.12.24",
  "rstest",
  "serde",
  "starknet-types-core",
@@ -10489,7 +10462,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d17b78036a60663b797adeaee46f5c9dfebb86948d1255007a1d6be0271ff99"
 dependencies = [
  "instant",
- "lock_api",
+ "lock_api 0.4.14",
  "parking_lot_core 0.8.6",
 ]
 
@@ -10499,8 +10472,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
  "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -10526,6 +10509,18 @@ dependencies = [
  "cfg-if",
  "libc",
  "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link 0.2.1",
 ]
@@ -10943,7 +10938,7 @@ dependencies = [
 [[package]]
 name = "privacy-circuit-verify"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "anyhow",
  "cairo-air",
@@ -10966,10 +10961,10 @@ dependencies = [
 [[package]]
 name = "privacy-prove"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "anyhow",
- "cairo-program-runner-lib 2.4.0",
+ "cairo-program-runner-lib",
  "cairo-vm",
  "circuit-cairo-verifier",
  "circuit-common",
@@ -10997,7 +10992,7 @@ dependencies = [
 [[package]]
 name = "privacy_common"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "cairo-vm",
  "circuit-registry",
@@ -11175,7 +11170,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4d85d4641fe3b8c6e853dfd09fe35379bc6b6e66bd692ac29ed4f7087de69ed5"
 dependencies = [
  "ureq",
- "zip",
+ "zip 0.6.6",
 ]
 
 [[package]]
@@ -11230,12 +11225,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e681a6cfdc4adcc93b4d3cf993749a4552018ee0a9b65fc0ccfad74352c72a38"
 dependencies = [
  "cfg-if",
- "hashbrown 0.12.3",
+ "hashbrown 0.14.5",
  "indoc 1.0.9",
  "libc",
  "memoffset 0.9.1",
  "num-bigint",
- "parking_lot 0.11.2",
+ "parking_lot 0.12.5",
  "pyo3-build-config",
  "pyo3-ffi",
  "pyo3-macros",
@@ -11353,7 +11348,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash",
  "rustls",
- "socket2 0.5.10",
+ "socket2 0.6.4",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -11392,9 +11387,9 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.5.10",
+ "socket2 0.6.4",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -11659,6 +11654,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
+dependencies = [
+ "bitflags 2.10.0",
+]
+
+[[package]]
 name = "reed-solomon-simd"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11730,6 +11734,15 @@ name = "relative-path"
 version = "1.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
+
+[[package]]
+name = "relative-path"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "860463dbb4c1d8d2df5b9938771d671ec6f30a8acea945add969ad74987b2ff0"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "rend"
@@ -11969,7 +11982,7 @@ checksum = "1c25ef604ac7dd839d44d64648952ea23c97866f124ff671b0ed2cf3ad9bb06e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.5",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -12020,7 +12033,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
- "relative-path",
+ "relative-path 1.9.3",
  "rustc_version 0.4.1",
  "syn 2.0.110",
  "unicode-ident",
@@ -12176,7 +12189,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.60.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -12293,19 +12306,19 @@ checksum = "28d3b2b1366ec20994f1fd18c3c594f05c5dd4bc44d8bb0c1c632c8d6829481f"
 
 [[package]]
 name = "salsa"
-version = "0.26.2"
+version = "0.28.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4612ff789805e65c87e9b38cb749a293212a615af065bed8a2001086801498c3"
+checksum = "bd5148601955971930fd37496e45eb2edc0be3e2281b9d8d63eead691ce8914b"
 dependencies = [
  "boxcar",
  "crossbeam-queue",
  "crossbeam-utils",
  "hashbrown 0.17.1",
- "hashlink 0.10.0",
+ "hashlink 0.12.2",
  "indexmap 2.14.0",
  "intrusive-collections",
  "inventory",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "portable-atomic",
  "rayon",
  "rustc-hash",
@@ -12314,25 +12327,23 @@ dependencies = [
  "smallvec",
  "thin-vec",
  "tracing",
- "typeid",
 ]
 
 [[package]]
 name = "salsa-macro-rules"
-version = "0.26.2"
+version = "0.28.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58e354cbac6939b9b09cd9c11fb419a53e64b4a0f755d929f56a09f4cc752e41"
+checksum = "3cb73471a56622d81575f106a5da1c807d5d01b0e48ac31196dd1becfe8ec976"
 
 [[package]]
 name = "salsa-macros"
-version = "0.26.2"
+version = "0.28.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3067861075c2b80608f84ad49fb88f2c7610b94cdf8b4201e79ddee87f8980c8"
+checksum = "4eee1f33b33ff39441c4d5487e442fd7347b0505030ee69b1bb7c79c2a6a1d79"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.110",
- "synstructure",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -12555,9 +12566,9 @@ version = "0.0.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75e214449d107a81daf1453eb46c9314457660509534883e82db6faca2034a8a"
 dependencies = [
- "ahash 0.8.12",
+ "ahash",
  "annotate-snippets",
- "base64 0.21.7",
+ "base64 0.22.1",
  "encoding_rs_io",
  "getrandom 0.3.4",
  "num-traits",
@@ -12608,9 +12619,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.150"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -12952,9 +12963,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.15.1"
+version = "1.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
+checksum = "8ed6a63f02c8539c91a8685a86f4099661ba3da017932f6ebbea6de3f0fa7c90"
 dependencies = [
  "serde",
 ]
@@ -13066,7 +13077,7 @@ version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -13598,9 +13609,9 @@ dependencies = [
  "apollo_starknet_os_program",
  "ark-bls12-381",
  "ark-ff 0.5.0",
- "ark-poly 0.5.0",
- "ark-secp256k1 0.5.0",
- "ark-secp256r1 0.5.0",
+ "ark-poly",
+ "ark-secp256k1",
+ "ark-secp256r1",
  "assert_matches",
  "blake2",
  "blockifier",
@@ -13610,7 +13621,7 @@ dependencies = [
  "cairo-lang-runner",
  "cairo-lang-starknet-classes",
  "cairo-lang-utils",
- "cairo-program-runner-lib 1.3.1",
+ "cairo-program-runner-lib",
  "cairo-vm",
  "derive_more",
  "digest 0.10.7",
@@ -13651,7 +13662,6 @@ dependencies = [
 name = "starknet_os_flow_tests"
 version = "0.0.0"
 dependencies = [
- "apollo_integration_tests",
  "assert_matches",
  "blockifier",
  "blockifier_test_utils",
@@ -13857,7 +13867,7 @@ dependencies = [
 [[package]]
 name = "stwo"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "blake2",
  "blake3",
@@ -13886,7 +13896,7 @@ dependencies = [
 [[package]]
 name = "stwo-air-utils"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "bytemuck",
  "itertools 0.12.1",
@@ -13898,7 +13908,7 @@ dependencies = [
 [[package]]
 name = "stwo-air-utils-derive"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "itertools 0.12.1",
  "proc-macro2",
@@ -13909,7 +13919,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-adapter"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -13928,7 +13938,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-common"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "bytemuck",
  "itertools 0.12.1",
@@ -13947,7 +13957,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-prover"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -13979,7 +13989,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-serialize"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "starknet-ff",
  "stwo",
@@ -13989,7 +13999,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-serialize-derive"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "quote",
  "syn 2.0.110",
@@ -13998,7 +14008,7 @@ dependencies = [
 [[package]]
 name = "stwo-cairo-utils"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "env_logger",
  "log",
@@ -14009,7 +14019,7 @@ dependencies = [
 [[package]]
 name = "stwo-constraint-framework"
 version = "2.4.0"
-source = "git+https://github.com/starkware-libs/proving?rev=e0035ffc8e08da270b8cb4a71f3708af70c2c775#e0035ffc8e08da270b8cb4a71f3708af70c2c775"
+source = "git+https://github.com/starkware-libs/proving?rev=9ec459a77b4f10589b636a54d8e0ac50c63c05c6#9ec459a77b4f10589b636a54d8e0ac50c63c05c6"
 dependencies = [
  "hashbrown 0.16.0",
  "itertools 0.12.1",
@@ -14057,9 +14067,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.5"
+version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12df2e0110f65b775f769bb17ef989067a1d931b2eb822bd4346631eeada89f9"
+checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -14197,7 +14207,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.60.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -14250,9 +14260,9 @@ dependencies = [
 
 [[package]]
 name = "thin-vec"
-version = "0.2.19"
+version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79def32ffcd477db1ff26f76dab9e3a91f0bd42a85ca96577089b24623056f9d"
+checksum = "d6a4b9ba8738cb4a4f399d37e266becfd475e75eb73425b87a05a2f2039ba63e"
 
 [[package]]
 name = "thiserror"
@@ -14832,6 +14842,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6af6ae20167a9ece4bcb41af5b80f8a1f1df981f6391189ce00fd257af04126a"
 
 [[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14905,9 +14921,9 @@ checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "unescaper"
-version = "0.1.6"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c01d12e3a56a4432a8b436f293c25f4808bdf9e9f9f98f9260bba1f1bc5a1f26"
+checksum = "fb78bc2faba43e0b7f2521c78503ad6c6c05fce65b2c593ab8131c24880d8885"
 dependencies = [
  "thiserror 2.0.18",
 ]
@@ -16206,10 +16222,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "zmij"
-version = "1.0.21"
+name = "zip"
+version = "9.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa"
+checksum = "23f17fbc870bfac28c6228aed7d6e6df352e26bf7015c4313727e16a7a01ce5e"
+dependencies = [
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.2",
+ "indexmap 2.14.0",
+ "libc",
+ "memchr",
+ "nix 0.31.3",
+ "typed-path",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zlib-rs"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40990edd51aae2c2b6907af74ffb635029d5788228222c4bb811e9351c0caad3"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zstd"

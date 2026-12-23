@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
+use cairo_vm::cairo_run::Cairo0RunConfig;
 use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::layout_name::LayoutName;
 use cairo_vm::types::relocatable::{MaybeRelocatable, Relocatable};
 use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
-use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner};
+use cairo_vm::vm::runners::cairo_runner::{CairoArg, CairoRunner, EntryPoint};
 use starknet_api::abi::abi_utils::selector_from_name;
 use starknet_api::abi::constants::{CONSTRUCTOR_ENTRY_POINT_NAME, DEFAULT_ENTRY_POINT_SELECTOR};
 use starknet_api::contract_class::EntryPointType;
@@ -85,20 +86,11 @@ pub fn initialize_execution_context<'a>(
     // Resolve initial PC from EP indicator.
     let entry_point_pc = resolve_entry_point_pc(call, &compiled_class)?;
     // Instantiate Cairo runner.
-    let proof_mode = false;
-    let trace_enabled = false;
-    let dynamic_layout_params = None;
     let allow_missing_builtins = false;
-    let disable_trace_padding = false;
     let program_base = None;
-    let mut runner = CairoRunner::new(
-        &compiled_class.program,
-        LayoutName::starknet,
-        dynamic_layout_params,
-        proof_mode,
-        trace_enabled,
-        disable_trace_padding,
-    )?;
+    let run_config =
+        Cairo0RunConfig { layout: LayoutName::starknet, ..Default::default() }.run_config()?;
+    let mut runner = CairoRunner::new(&compiled_class.program, &run_config);
 
     runner.initialize_builtins(allow_missing_builtins)?;
     runner.initialize_segments(program_base);
@@ -212,10 +204,9 @@ pub fn run_entry_point(
 ) -> Result<(), EntryPointExecutionError> {
     let verify_secure = true;
     let program_segment_size = None; // Infer size from program.
-    let args: Vec<&CairoArg> = args.iter().collect();
     runner
         .run_from_entrypoint(
-            entry_point_pc,
+            EntryPoint::Pc(entry_point_pc),
             &args,
             verify_secure,
             program_segment_size,
