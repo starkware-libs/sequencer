@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use starknet_api::core::{ContractAddress, PatriciaKey};
+use starknet_api::core::{ClassHash, ContractAddress, PatriciaKey};
 use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia_storage::map_storage::MapStorage;
 use starknet_types_core::felt::Felt;
@@ -18,25 +18,35 @@ use crate::block_committer::measurements_util::NoMeasurements;
 use crate::db::forest_trait::{ForestWriterWithMetadata, StorageInitializer};
 use crate::db::index_db::db::{IndexDb, IndexDbReadContext};
 use crate::forest::deleted_nodes::DeletedNodes;
+use crate::patricia_merkle_tree::types::{class_hash_into_node_index, CompiledClassHash};
 
 const CONTRACT_ADDRESS: ContractAddress = ContractAddress(PatriciaKey::from_hex_unchecked("0x100"));
 
-/// Commits a block with the given leaves and value, and writes the forest to storage.
-/// Returns the deleted nodes.
-async fn commit_block_and_write(
-    leaves: Vec<u128>,
-    value: u128,
-    index_db: &mut IndexDb<MapStorage>,
-) -> DeletedNodes {
-    let storage_updates: HashMap<_, _> = leaves
+fn storage_state_diff(storage_keys: Vec<u128>, value: u128) -> StateDiff {
+    let storage_updates: HashMap<_, _> = storage_keys
         .iter()
-        .map(|idx| (StarknetStorageKey::from(*idx), StarknetStorageValue(Felt::from(value))))
+        .map(|key| (StarknetStorageKey::from(*key), StarknetStorageValue(Felt::from(value))))
         .collect();
-
-    let state_diff = StateDiff {
+    StateDiff {
         storage_updates: HashMap::from([(CONTRACT_ADDRESS, storage_updates)]),
         ..Default::default()
-    };
+    }
+}
+
+fn classes_state_diff(class_hashes: Vec<u128>, value: u128) -> StateDiff {
+    let class_hash_to_compiled_class_hash = class_hashes
+        .iter()
+        .map(|idx| (ClassHash(Felt::from(*idx)), CompiledClassHash(Felt::from(value))))
+        .collect();
+    StateDiff { class_hash_to_compiled_class_hash, ..Default::default() }
+}
+
+/// Commits a block with the given state diff, and writes the forest to storage.
+/// Returns the deleted nodes.
+async fn commit_block_and_write(
+    state_diff: StateDiff,
+    index_db: &mut IndexDb<MapStorage>,
+) -> DeletedNodes {
     let input = Input {
         state_diff,
         initial_read_context: IndexDbReadContext,
@@ -59,27 +69,42 @@ async fn commit_block_and_write(
     deleted_nodes
 }
 
-fn leaf_node_index(storage_key: u128) -> NodeIndex {
-    (&StarknetStorageKey::from(storage_key)).into()
+/// The leaf of a class hash in the classes trie is at the index of the class hash.
+fn leaf_node_index(class_hash: u128) -> NodeIndex {
+    class_hash_into_node_index(&ClassHash(Felt::from(class_hash)))
 }
 
-/// Tests the detection of deleted nodes.
+/// Tests the detection of deleted nodes in the classes trie.
 /// Commits a block with the initial leaves and then a block with the deletion leaves.
 /// Verifies that the deleted nodes match the expected set.
 async fn verify_deleted_nodes(
     initial_leaves: Vec<u128>,
     leaves_to_delete: Vec<u128>,
     expected_deleted_nodes: HashSet<NodeIndex>,
-) -> DeletedNodes {
+) {
     let mut index_db = IndexDb::new(MapStorage::default());
 
     // Commit block with original leaves (all non-zero)
-    commit_block_and_write(initial_leaves, 100, &mut index_db).await;
+    commit_block_and_write(classes_state_diff(initial_leaves, 100), &mut index_db).await;
 
     // Commit block with deletion leaves (all zero)
-    let deleted_nodes = commit_block_and_write(leaves_to_delete, 0, &mut index_db).await;
+    let deleted_nodes =
+        commit_block_and_write(classes_state_diff(leaves_to_delete, 0), &mut index_db).await;
 
-    // Verify the deleted nodes match the expected set.
+    assert_eq!(deleted_nodes.classes_trie, expected_deleted_nodes);
+}
+
+/// Same as [`verify_deleted_nodes`], for the storage trie of [`CONTRACT_ADDRESS`].
+async fn verify_deleted_storage_trie_nodes(
+    initial_storage_keys: Vec<u128>,
+    storage_keys_to_delete: Vec<u128>,
+    expected_deleted_nodes: HashSet<NodeIndex>,
+) -> DeletedNodes {
+    let mut index_db = IndexDb::new(MapStorage::default());
+    commit_block_and_write(storage_state_diff(initial_storage_keys, 100), &mut index_db).await;
+    let deleted_nodes =
+        commit_block_and_write(storage_state_diff(storage_keys_to_delete, 0), &mut index_db).await;
+
     let storage_trie_deleted_nodes = deleted_nodes.storage_tries.get(&CONTRACT_ADDRESS);
     assert_eq!(*storage_trie_deleted_nodes.unwrap_or(&HashSet::new()), expected_deleted_nodes);
 
@@ -161,9 +186,7 @@ async fn test_find_deleted_nodes_leaves_0_1_2_3_delete_3() {
     //   |   \ 01 (1)
     //   \ E - 10 (2)
 
-    // Convert storage keys to node indices
-    let storage_key_3 = StarknetStorageKey::from(3u128);
-    let leaf_3_node_index: NodeIndex = (&storage_key_3).into();
+    let leaf_3_node_index: NodeIndex = leaf_node_index(3u128);
 
     // Calculate the expected deleted nodes:
     // When deleting leaf 3 from a tree with leaves 0, 1, 2, 3, only leaf 3 itself is deleted.
@@ -180,7 +203,8 @@ async fn test_delete_storage_trie() {
 
     let expected_deleted_nodes = HashSet::from([leaf_0_node_index, NodeIndex::ROOT]);
 
-    let deleted_nodes = verify_deleted_nodes(vec![0], vec![0], expected_deleted_nodes).await;
+    let deleted_nodes =
+        verify_deleted_storage_trie_nodes(vec![0], vec![0], expected_deleted_nodes).await;
     let expected_deleted_contracts_trie_nodes =
         HashSet::from([NodeIndex::ROOT, contract_address_into_node_index(&CONTRACT_ADDRESS)]);
     assert_eq!(deleted_nodes.contracts_trie, expected_deleted_contracts_trie_nodes);
@@ -189,5 +213,5 @@ async fn test_delete_storage_trie() {
 #[tokio::test]
 async fn test_unchanged_storage_trie() {
     let expected_deleted_nodes = HashSet::new();
-    verify_deleted_nodes(vec![0, 3, 4], vec![], expected_deleted_nodes).await;
+    verify_deleted_storage_trie_nodes(vec![0, 3, 4], vec![], expected_deleted_nodes).await;
 }
