@@ -48,7 +48,7 @@ pub struct TreeHashFunctionImpl;
 /// <https://docs.starknet.io/learn/protocol/state#trie-construction>
 impl TreeHashFunction<ContractState> for TreeHashFunctionImpl {
     fn compute_leaf_hash(contract_state: &ContractState) -> HashOutput {
-        compute_contract_state_leaf_hash(contract_state)
+        compute_contract_state_leaf_hash::<PedersenHashFunction, _>(contract_state)
     }
     fn compute_node_hash(node_data: &NodeData<ContractState, HashOutput>) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<PedersenHashFunction>(node_data)
@@ -57,24 +57,21 @@ impl TreeHashFunction<ContractState> for TreeHashFunctionImpl {
 
 impl TreeHashFunction<IndexLayoutContractState> for TreeHashFunctionImpl {
     fn compute_leaf_hash(contract_state: &IndexLayoutContractState) -> HashOutput {
-        compute_contract_state_leaf_hash(contract_state)
+        compute_contract_state_leaf_hash::<PedersenHashFunction, _>(contract_state)
     }
     fn compute_node_hash(node_data: &NodeData<IndexLayoutContractState, HashOutput>) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<PedersenHashFunction>(node_data)
     }
 }
 
-fn compute_contract_state_leaf_hash<L: AsRef<ContractState>>(
+fn compute_contract_state_leaf_hash<H: HashFunction, L: AsRef<ContractState>>(
     contract_state_leaf: &L,
 ) -> HashOutput {
     let contract_state: &ContractState = contract_state_leaf.as_ref();
-    HashOutput(Pedersen::hash(
-        &Pedersen::hash(
-            &Pedersen::hash(&contract_state.class_hash.0, &contract_state.storage_root_hash.0),
-            &contract_state.nonce.0,
-        ),
-        &CONTRACT_STATE_HASH_VERSION,
-    ))
+    let class_hash_and_storage_root =
+        H::hash(&contract_state.class_hash.0, &contract_state.storage_root_hash.0);
+    let with_nonce = H::hash(&class_hash_and_storage_root.0, &contract_state.nonce.0);
+    H::hash(&with_nonce.0, &CONTRACT_STATE_HASH_VERSION)
 }
 
 /// Implementation of TreeHashFunction for the classes trie.
@@ -82,7 +79,7 @@ fn compute_contract_state_leaf_hash<L: AsRef<ContractState>>(
 /// <https://docs.starknet.io/learn/protocol/state#trie-construction>
 impl TreeHashFunction<CompiledClassHash> for TreeHashFunctionImpl {
     fn compute_leaf_hash(compiled_class_hash: &CompiledClassHash) -> HashOutput {
-        compute_compiled_class_leaf_hash(compiled_class_hash)
+        compute_compiled_class_leaf_hash::<PoseidonHashFunction, _>(compiled_class_hash)
     }
     fn compute_node_hash(node_data: &NodeData<CompiledClassHash, HashOutput>) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<PoseidonHashFunction>(node_data)
@@ -91,7 +88,7 @@ impl TreeHashFunction<CompiledClassHash> for TreeHashFunctionImpl {
 
 impl TreeHashFunction<IndexLayoutCompiledClassHash> for TreeHashFunctionImpl {
     fn compute_leaf_hash(compiled_class_hash: &IndexLayoutCompiledClassHash) -> HashOutput {
-        compute_compiled_class_leaf_hash(compiled_class_hash)
+        compute_compiled_class_leaf_hash::<PoseidonHashFunction, _>(compiled_class_hash)
     }
     fn compute_node_hash(
         node_data: &NodeData<IndexLayoutCompiledClassHash, HashOutput>,
@@ -100,11 +97,11 @@ impl TreeHashFunction<IndexLayoutCompiledClassHash> for TreeHashFunctionImpl {
     }
 }
 
-fn compute_compiled_class_leaf_hash<L: AsRef<CompiledClassHash>>(
+fn compute_compiled_class_leaf_hash<H: HashFunction, L: AsRef<CompiledClassHash>>(
     compiled_class_hash_leaf: &L,
 ) -> HashOutput {
     let compiled_class_hash: &CompiledClassHash = compiled_class_hash_leaf.as_ref();
-    HashOutput(Poseidon::hash(&CONTRACT_CLASS_LEAF_V0, &compiled_class_hash.0))
+    H::hash(&CONTRACT_CLASS_LEAF_V0, &compiled_class_hash.0)
 }
 
 /// Implementation of TreeHashFunction for the storage trie.
