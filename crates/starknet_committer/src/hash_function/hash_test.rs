@@ -9,17 +9,19 @@ use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
     NodeData,
     PathToBottom,
 };
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::TreeHashFunction;
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen, StarkHash};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
     IndexLayoutStarknetStorageValue,
 };
 use crate::hash_function::hash::{
+    shuffle_key,
     Blake2sTreeHashFunction,
     TreeHashFunctionImpl,
     CONTRACT_CLASS_LEAF_V0,
@@ -235,4 +237,23 @@ fn test_blake2s_tree_hash_function_inner_nodes() {
             &NodeData::Edge(EdgeData { bottom_data: HashOutput(bottom), path_to_bottom }),
         );
     assert_eq!(edge_hash.0, blake(bottom, Felt::from(path)) + Felt::from(length));
+}
+
+#[rstest]
+// The expected leaf indices come from an independent implementation.
+#[case::key_below_2_pow_63(
+    Felt::from(7_u8),
+    "0x4b2400956127ec82b8b4f6aca24db39d6e63aa569c8a4dddcaac8d88c14e848"
+)]
+#[case::key_above_2_pow_63(
+    Felt::TWO.pow(200_u8) + Felt::from(7_u8),
+    "0x705e203d611f7d0ce542b207460d9ef60bf5e8d25f410d7bcb08b14fc705e94"
+)]
+fn test_shuffle_key(#[case] key: Felt, #[case] leaf_index: &str) {
+    let storage_key = StarknetStorageKey::try_from(key).unwrap();
+    assert_ne!(NodeIndex::from(&storage_key), shuffle_key(storage_key));
+    assert_eq!(
+        shuffle_key(storage_key),
+        NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(leaf_index))
+    );
 }

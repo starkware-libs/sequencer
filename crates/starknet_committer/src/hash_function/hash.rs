@@ -2,6 +2,7 @@ use std::convert::AsRef;
 
 use starknet_api::hash::HashOutput;
 use starknet_patricia::patricia_merkle_tree::node_data::inner_node::NodeData;
+use starknet_patricia::patricia_merkle_tree::types::NodeIndex;
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::{
     HashFunction,
     TreeHashFunction,
@@ -9,7 +10,7 @@ use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_functio
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Blake2Felt252, Pedersen, Poseidon, StarkHash};
 
-use crate::block_committer::input::StarknetStorageValue;
+use crate::block_committer::input::{StarknetStorageKey, StarknetStorageValue};
 use crate::db::index_db::leaves::{
     IndexLayoutCompiledClassHash,
     IndexLayoutContractState,
@@ -194,6 +195,14 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFuncti
     ) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
     }
+}
+
+/// Hash the key to get a pseudorandom leaf index.
+pub fn shuffle_key(key: StarknetStorageKey) -> NodeIndex {
+    // A leaf of a trie of height 251 is identified by 251 bits.
+    let mut bytes = Blake2Felt252::hash_single(&key.0).to_bytes_be();
+    bytes[0] &= 0b111;
+    NodeIndex::from_leaf_felt(&Felt::from_bytes_be(&bytes))
 }
 
 /// Combined trait for all specific implementations.
