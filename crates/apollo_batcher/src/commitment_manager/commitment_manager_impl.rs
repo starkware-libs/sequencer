@@ -279,6 +279,7 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
             // Get the final commitment.
             let FinalBlockCommitment { height, block_hash, global_root, state_commitment_infos } =
                 Self::finalize_commitment_output(
+                    &self.config,
                     storage_reader.clone(),
                     commitment_task_output,
                     should_finalize_block_hash,
@@ -299,8 +300,8 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
                                 "The block hash of the first new block should be finalized and \
                                  therefore set."
                             ),
-                            "The calculated block hash of the first new block ({block_hash:?}) \
-                             does not match the configured block hash ({expected_block_hash:?})"
+                            "The block hash of the first new block ({block_hash:?}) does not \
+                             match the configured block hash ({expected_block_hash:?})"
                         ),
                         None => warn!("The calculated hash of block {height} is not verified."),
                     }
@@ -518,10 +519,12 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
     /// Returns the final commitment output for a given commitment task output.
     /// If `should_finalize_block_hash` is true, finalizes the commitment by calculating the block
     /// hash using the global root, the parent block hash and the partial block hash components.
+    /// A block below the configured version returns its stored block hash instead.
     /// Otherwise, returns the final commitment with no block hash.
     // TODO(Rotem): Test this function.
     // TODO(Amos): Test blocks [0,10] in OS flow tests.
     fn finalize_commitment_output<R: BatcherStorageReader + ?Sized>(
+        config: &CommitmentManagerConfig,
         storage_reader: Arc<R>,
         CommitmentTaskOutput {
             response: CommitBlockResponse { global_root },
@@ -536,9 +539,26 @@ impl<S: StateCommitterTrait> CommitmentManager<S> {
                 None
             }
             true => {
-                debug!("Finalizing commitment for block {height} with calculating block hash.");
                 let (previous_block_hash, partial_block_hash_components) =
                     storage_reader.get_parent_hash_and_partial_block_hash_components(height)?;
+                if partial_block_hash_components.as_ref().is_some_and(|components| {
+                    !config.is_block_hash_calculated(components.starknet_version)
+                }) {
+                    debug!("Block {height} keeps its stored block hash.");
+                    let block_hash = storage_reader.get_block_hash(height)?.unwrap_or_else(|| {
+                        panic!(
+                            "The hash of block {height} is not calculated, so it should have been \
+                             stored when sync added the block."
+                        )
+                    });
+                    return Ok(FinalBlockCommitment {
+                        height,
+                        block_hash: Some(block_hash),
+                        global_root,
+                        state_commitment_infos,
+                    });
+                }
+                debug!("Finalizing commitment for block {height} with calculating block hash.");
                 let previous_block_hash = previous_block_hash.ok_or_else(|| {
                     CommitmentManagerError::MissingBlockHash(height.prev().expect(
                         "For the genesis block, the block hash is constant and should not be \
