@@ -207,6 +207,8 @@ impl StateSync {
             account_transaction_hashes,
             l1_transaction_hashes,
             block_header_commitments,
+            // The peer-to-peer sync stores a placeholder hash for a block created by consensus.
+            block_hash: self.starknet_client.as_ref().map(|_| block_header.block_hash),
         })
     }
 

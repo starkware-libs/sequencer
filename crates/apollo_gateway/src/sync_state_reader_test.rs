@@ -75,6 +75,7 @@ async fn test_get_block_info() {
                     ..Default::default()
                 },
                 block_header_commitments: Some(Default::default()),
+                block_hash: None,
             })
         },
     );

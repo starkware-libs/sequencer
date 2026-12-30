@@ -1590,6 +1590,7 @@ async fn add_sync_block_missing_block_header_commitments() {
         account_transaction_hashes: Default::default(),
         l1_transaction_hashes: Default::default(),
         block_header_commitments: None,
+        block_hash: None,
     };
     let result = batcher.add_sync_block(sync_block, None).await;
     assert_eq!(result, Err(BatcherError::MissingHeaderCommitments { block_number: INITIAL_HEIGHT }))
@@ -1620,6 +1621,7 @@ async fn add_sync_block_missing_block_header_commitments_for_new_block() {
         account_transaction_hashes: Default::default(),
         l1_transaction_hashes: Default::default(),
         block_header_commitments: None,
+        block_hash: None,
     };
     let _ = batcher.add_sync_block(sync_block, None).await;
 }
