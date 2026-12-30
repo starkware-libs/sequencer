@@ -86,6 +86,10 @@ class L1Manager:
             feeder_gateway_tx, l2_block_timestamp, self.l1_client
         )
         if l1_block_number is None:
+            self.logger.error(
+                f"Dropped L1_HANDLER tx={feeder_gateway_tx['transaction_hash']} "
+                f"src_bn={source_block_number}: its L1 block wasn't found"
+            )
             return
 
         l1_block_data = self.l1_client.get_block_by_number(l1_block_number)

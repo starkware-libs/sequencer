@@ -14,6 +14,16 @@ from test_utils import L1TestUtils
 from echonet.l1_logic.l1_client import L1Client
 
 
+def _http_error_response(status_code: int) -> Mock:
+    response = Mock()
+    response.status_code = status_code
+    response.raise_for_status.side_effect = requests.HTTPError(
+        f"{status_code} for url: {L1Client.L1_MAINNET_URL.format(api_key='api_key')}",
+        response=response,
+    )
+    return response
+
+
 class TestL1Client(unittest.TestCase):
     @patch("echonet.l1_logic.l1_client.requests.post")
     def test_get_logs_retries_after_exception_and_succeeds_on_second_attempt(self, mock_post):
@@ -70,6 +80,32 @@ class TestL1Client(unittest.TestCase):
         result = client.get_block_number()
 
         self.assertEqual(result, L1TestUtils.BLOCK_NUMBER_RPC_RESPONSE)
+
+    @patch("echonet.l1_logic.l1_client.time.sleep")
+    @patch("echonet.l1_logic.l1_client.requests.post")
+    def test_get_block_number_backs_off_through_rate_limits(self, mock_post, mock_sleep):
+        rate_limited_response = _http_error_response(requests.codes.too_many_requests)
+        mock_post.return_value = rate_limited_response
+
+        client = L1Client(api_key="api_key")
+        with self.assertLogs("echonet.l1_client", level="DEBUG") as captured_logs:
+            result = client.get_block_number()
+
+        self.assertIsNone(result)
+        self.assertEqual(mock_post.call_count, 6)
+        self.assertEqual([call.args[0] for call in mock_sleep.call_args_list], [0.5, 1, 2, 4, 4])
+        self.assertFalse(any("api_key" in line for line in captured_logs.output))
+
+    @patch("echonet.l1_logic.l1_client.time.sleep")
+    @patch("echonet.l1_logic.l1_client.requests.post")
+    def test_get_block_number_does_not_retry_a_client_error(self, mock_post, mock_sleep):
+        mock_post.return_value = _http_error_response(requests.codes.bad_request)
+
+        result = L1Client(api_key="api_key").get_block_number()
+
+        self.assertIsNone(result)
+        self.assertEqual(mock_post.call_count, 1)
+        mock_sleep.assert_not_called()
 
     @patch("echonet.l1_logic.l1_client.requests.post")
     def test_get_block_by_number_retries_after_failure_and_succeeds(self, mock_post):
