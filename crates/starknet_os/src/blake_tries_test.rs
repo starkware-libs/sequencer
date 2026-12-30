@@ -56,17 +56,17 @@ fn test_blake_hash2(#[case] x: Felt, #[case] y: Felt) {
 }
 
 #[rstest]
-#[case::right_results(Felt::ZERO, true)]
-#[case::a_wrong_result(Felt::ONE, false)]
-fn test_verify_blake_hash_entries(#[case] error_of_last_result: Felt, #[case] is_valid: bool) {
+fn test_verify_blake_hash_entries(#[values(None, Some(0), Some(1))] wrong_entry: Option<usize>) {
     let inputs = [(Felt::from(1_u8), Felt::from(2_u8)), (Felt::MAX, Felt::from(1_u64 << 63))];
     let mut entries: Vec<Felt> =
         inputs.iter().flat_map(|(x, y)| [*x, *y, Blake2Felt252::hash(x, y)]).collect();
-    *entries.last_mut().unwrap() += error_of_last_result;
+    if let Some(wrong_entry) = wrong_entry {
+        entries[3 * wrong_entry + 2] += Felt::ONE;
+    }
     let entries = PointerArg::Array(entries.into_iter().map(Into::into).collect());
     let args = [inputs.len().into(), EndpointArg::Pointer(entries)];
     let result = run_blake_tries_test_function("verify_blake_hash_entries_test", &args, &[]);
-    assert_eq!(result.is_ok(), is_valid);
+    assert_eq!(result.is_ok(), wrong_entry.is_none());
 }
 
 fn cairo_storage_key_to_leaf_index(key: Felt) -> Felt {
@@ -105,7 +105,7 @@ fn test_storage_key_to_leaf_index_rejects_a_key_of_252_bits(
 #[case::no_updates(vec![])]
 #[case::updates(vec![7_u8, 1, 200, 3])]
 fn test_storage_updates_sorted_by_leaf_index(#[case] keys: Vec<u8>) {
-    // The updates are given sorted by key, with values that identify the key.
+    // The values of an update identify its key.
     let updates: Vec<[Felt; 3]> =
         keys.iter().map(|key| [(*key).into(), (*key + 1).into(), (*key + 2).into()]).collect();
     let mut expected: Vec<(NodeIndex, [Felt; 3])> = updates
@@ -130,15 +130,20 @@ fn test_storage_updates_sorted_by_leaf_index(#[case] keys: Vec<u8>) {
     assert_eq!(return_values.unwrap(), expected);
 }
 
-/// Updates a trie of height 2 that holds one leaf, at index 0: adds a leaf at index 3.
-#[rstest]
-#[case::blake2s(Blake2Felt252::hash, true)]
-#[case::another_hash(Pedersen::hash, false)]
-fn test_patricia_update(
-    #[case] hash: fn(&Felt, &Felt) -> Felt,
-    #[case] is_valid: bool,
-    #[values(false, true)] is_read_optimized: bool,
-) {
+#[test]
+fn test_storage_updates_sorted_by_leaf_index_rejects_two_updates_of_one_leaf() {
+    let updates = [7_u8, 1, 2, 7, 2, 3].map(|felt| Felt::from(felt).into()).to_vec();
+    let args = [2.into(), EndpointArg::Pointer(PointerArg::Array(updates))];
+    run_blake_tries_test_function("storage_updates_sorted_by_leaf_index_test", &args, &[0.into()])
+        .unwrap_err();
+}
+
+type HashFunction = fn(&Felt, &Felt) -> Felt;
+/// The height, the root before, the root after, the preimages of the nodes, and the update.
+type PatriciaUpdateCase = (usize, Felt, Felt, HashMap<HashOutput, Vec<Felt>>, [Felt; 3]);
+
+/// A trie of height 2 that holds one leaf, at index 0. The update adds a leaf at index 3.
+fn update_that_splits_an_edge(hash: HashFunction) -> PatriciaUpdateCase {
     let (leaf_0, leaf_3) = (Felt::from(11_u8), Felt::from(33_u8));
     // An edge node is the hash of its bottom node and its path, plus its length.
     let prev_root = hash(&leaf_0, &Felt::ZERO) + Felt::TWO;
@@ -151,6 +156,31 @@ fn test_patricia_update(
         (HashOutput(right), vec![Felt::ONE, Felt::ONE, leaf_3]),
         (HashOutput(new_root), vec![left, right]),
     ]);
+    (2, prev_root, new_root, commitment_facts, [Felt::THREE, Felt::ZERO, leaf_3])
+}
+
+/// A trie of height 1 that holds two leaves. The update changes the leaf at index 0.
+fn update_under_a_binary_root(hash: HashFunction) -> PatriciaUpdateCase {
+    let (leaf_0, leaf_1, new_leaf_0) = (Felt::from(11_u8), Felt::from(22_u8), Felt::from(33_u8));
+    let (prev_root, new_root) = (hash(&leaf_0, &leaf_1), hash(&new_leaf_0, &leaf_1));
+    let commitment_facts = HashMap::from([
+        (HashOutput(prev_root), vec![leaf_0, leaf_1]),
+        (HashOutput(new_root), vec![new_leaf_0, leaf_1]),
+    ]);
+    (1, prev_root, new_root, commitment_facts, [Felt::ZERO, leaf_0, new_leaf_0])
+}
+
+#[rstest]
+#[case::blake2s(Blake2Felt252::hash, true)]
+#[case::another_hash(Pedersen::hash, false)]
+fn test_patricia_update(
+    #[case] hash: HashFunction,
+    #[case] is_valid: bool,
+    #[values(update_that_splits_an_edge, update_under_a_binary_root)]
+    update_case: fn(HashFunction) -> PatriciaUpdateCase,
+    #[values(false, true)] is_read_optimized: bool,
+) {
+    let (height, prev_root, new_root, commitment_facts, update) = update_case(hash);
     let os_block_input = OsBlockInput {
         contract_state_commitment_info: CommitmentInfo { commitment_facts, ..Default::default() },
         ..Default::default()
@@ -167,14 +197,14 @@ fn test_patricia_update(
         HashMap::new(),
     )
     .unwrap();
-    let update = [Felt::THREE, Felt::ZERO, leaf_3].map(Into::into).to_vec();
+    let update = update.map(Into::into).to_vec();
     let result = run_cairo_0_entrypoint_with_hint_processor(
         entrypoint,
         &[
             Felt::from(is_read_optimized).into(),
             1.into(),
             EndpointArg::Pointer(PointerArg::Array(update)),
-            2.into(),
+            height.into(),
             prev_root.into(),
             new_root.into(),
         ],
