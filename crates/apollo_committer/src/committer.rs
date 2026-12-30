@@ -19,8 +19,13 @@ use apollo_infra::component_definitions::{default_component_start_fn, ComponentS
 use async_trait::async_trait;
 use starknet_api::block::BlockNumber;
 use starknet_api::block_hash::state_diff_hash::calculate_state_diff_hash;
-use starknet_api::core::{GlobalRoot, StateDiffCommitment};
-use starknet_api::hash::PoseidonHash;
+use starknet_api::core::{
+    GlobalRoot,
+    GlobalStateVersion,
+    StateDiffCommitment,
+    GLOBAL_STATE_VERSION,
+};
+use starknet_api::hash::{PoseidonHash, StateRoots};
 use starknet_api::state::ThinStateDiff;
 use starknet_committer::block_committer::commit::{
     commit_block,
@@ -42,6 +47,7 @@ use starknet_committer::db::forest_trait::forest_trait_witnesses::{
     ForestStorageWithWitnesses,
 };
 use starknet_committer::db::forest_trait::{
+    global_state_version_metadata,
     EmptyInitialReadContext,
     ForestMetadataType,
     ForestStorageWithEmptyReadContext,
@@ -176,8 +182,46 @@ where
         )
         .await
         .unwrap_or_default();
+        Self::verify_or_record_global_state_version(&mut forest_storage, GLOBAL_STATE_VERSION)
+            .await;
         info!("Initializing committer with offset: {offset}");
         Self { forest_storage, config, offset, commitment_infos_range_lower_bound: BlockNumber(0) }
+    }
+
+    /// Records the version in a storage with no record and no tries. Panics on a mismatch.
+    pub async fn verify_or_record_global_state_version(
+        forest_storage: &mut ForestDB,
+        version: GlobalStateVersion,
+    ) {
+        let (metadata_type, version_value) = global_state_version_metadata(version);
+        let stored_version_value = forest_storage
+            .read_metadata(metadata_type.clone())
+            .await
+            .expect("Failed to read the global state version from the committer storage");
+        let state_roots = forest_storage
+            .read_roots(ForestDB::InitialReadContext::create_empty())
+            .await
+            .expect("Failed to read the roots of the committer storage");
+        let stored_version_value = match stored_version_value {
+            Some(stored_version_value) => stored_version_value,
+            None if state_roots == StateRoots::EMPTY => {
+                forest_storage
+                    .try_write_metadata(HashMap::from([(metadata_type, version_value)]))
+                    .await
+                    .expect("Failed to write the global state version to the committer storage");
+                return;
+            }
+            // Written before the version was recorded.
+            None => global_state_version_metadata(GlobalStateVersion::V0).1,
+        };
+        assert_eq!(
+            stored_version_value,
+            version_value,
+            "The tries of the committer storage are of global state version {}, but the committer \
+             works with {}.",
+            String::from_utf8_lossy(&stored_version_value.0),
+            String::from_utf8_lossy(&version_value.0)
+        );
     }
 
     fn update_offset(&mut self, offset: BlockNumber) {
