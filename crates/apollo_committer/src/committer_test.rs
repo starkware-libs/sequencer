@@ -66,10 +66,10 @@ fn global_state_version_key() -> DbKey {
 #[tokio::test]
 async fn new_storage_records_the_global_state_version() {
     let storage = new_test_committer().await.forest_storage.consume_storage();
-    assert_eq!(storage.0[&global_state_version_key()].0, b"STARKNET_STATE_V0");
+    assert_eq!(storage.0[&global_state_version_key()].0, b"STARKNET_STATE_V1");
 
     // The storage can be opened again with the same version.
-    open_storage_with_global_state_version(storage, GlobalStateVersion::V0).await;
+    open_storage_with_global_state_version(storage, GlobalStateVersion::V1).await;
 }
 
 /// A state diff info of zero adds no leaf: its compiled class hash is zero.

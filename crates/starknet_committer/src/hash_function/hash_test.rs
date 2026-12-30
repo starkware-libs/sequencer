@@ -250,7 +250,7 @@ fn test_blake2s_tree_hash_function_inner_nodes() {
 )]
 fn test_shuffle_key(#[case] key: Felt, #[case] leaf_index: &str) {
     let storage_key = StarknetStorageKey::try_from(key).unwrap();
-    assert_ne!(NodeIndex::from(&storage_key), shuffle_key(storage_key));
+    assert_eq!(NodeIndex::from(&storage_key), shuffle_key(storage_key));
     assert_eq!(
         shuffle_key(storage_key),
         NodeIndex::from_leaf_felt(&Felt::from_hex_unchecked(leaf_index))

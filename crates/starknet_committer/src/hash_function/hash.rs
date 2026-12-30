@@ -49,7 +49,7 @@ impl HashFunction for Blake2sHashFunction {
 }
 
 /// The hash function of the tries of the state.
-pub type TreeHashFunctionImpl = PedersenPoseidonTreeHashFunction;
+pub type TreeHashFunctionImpl = Blake2sTreeHashFunction;
 
 /// Pedersen in the contracts trie and the storage tries, Poseidon in the classes trie.
 #[derive(Debug, PartialEq)]

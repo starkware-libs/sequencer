@@ -18,10 +18,7 @@ pub(crate) enum CommitmentType {
 
 impl CommitmentType {
     pub(crate) fn hash_builtin_struct(&self) -> CairoStruct {
-        match self {
-            Self::Class => CairoStruct::SpongeHashBuiltin,
-            Self::State | Self::Contract(_) => CairoStruct::HashBuiltin,
-        }
+        CairoStruct::HashBuiltin
     }
 }
 
