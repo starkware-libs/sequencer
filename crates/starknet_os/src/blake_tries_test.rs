@@ -94,3 +94,32 @@ fn test_storage_key_to_leaf_index_rejects_a_key_of_252_bits(
     run_blake_tries_test_function("storage_key_to_leaf_index_test", &[key.into()], &[0.into()])
         .unwrap_err();
 }
+
+#[rstest]
+#[case::no_updates(vec![])]
+#[case::updates(vec![7_u8, 1, 200, 3])]
+fn test_storage_updates_sorted_by_leaf_index(#[case] keys: Vec<u8>) {
+    // The updates are given sorted by key, with values that identify the key.
+    let updates: Vec<[Felt; 3]> =
+        keys.iter().map(|key| [(*key).into(), (*key + 1).into(), (*key + 2).into()]).collect();
+    let mut expected: Vec<(NodeIndex, [Felt; 3])> = updates
+        .iter()
+        .map(|[key, prev_value, new_value]| {
+            let leaf_index = cairo_storage_key_to_leaf_index(*key);
+            (NodeIndex::from_leaf_felt(&leaf_index), [leaf_index, *prev_value, *new_value])
+        })
+        .collect();
+    expected.sort();
+    let expected: Vec<MaybeRelocatable> =
+        expected.into_iter().flat_map(|(_, update)| update).map(Into::into).collect();
+
+    let updates = updates.into_iter().flatten().map(Into::into).collect();
+    let args = [keys.len().into(), EndpointArg::Pointer(PointerArg::Array(updates))];
+    let expected = [EndpointArg::Pointer(PointerArg::Array(expected))];
+    let return_values = run_blake_tries_test_function(
+        "storage_updates_sorted_by_leaf_index_test",
+        &args,
+        &expected,
+    );
+    assert_eq!(return_values.unwrap(), expected);
+}

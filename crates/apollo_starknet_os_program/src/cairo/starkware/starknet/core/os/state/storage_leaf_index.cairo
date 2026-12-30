@@ -1,6 +1,8 @@
 from starkware.cairo.common.alloc import alloc
 from starkware.cairo.common.cairo_blake2s.blake2s import blake_with_opcode, encode_felt252s_to_u32s
+from starkware.cairo.common.dict_access import DictAccess
 from starkware.cairo.common.math import assert_le_felt, split_felt, unsigned_div_rem
+from starkware.cairo.common.squash_dict import squash_dict
 
 // A felt below this bound is encoded in 2 words; other felts are encoded in 8 words.
 const SMALL_FELT_BOUND = 2 ** 63;
@@ -40,4 +42,44 @@ func storage_key_to_leaf_index{range_check_ptr}(key: felt) -> felt {
     let (high, local low) = split_felt(hash);
     let (_, high_low_123_bits) = unsigned_div_rem(value=high, div=2 ** 123);
     return high_low_123_bits * 2 ** 128 + low;
+}
+
+// Writes the given storage updates to `updates_by_leaf_index`, each with the leaf index of its key
+// as the key.
+func write_updates_by_leaf_index{range_check_ptr}(
+    n_updates: felt, updates: DictAccess*, updates_by_leaf_index: DictAccess*
+) {
+    if (n_updates == 0) {
+        return ();
+    }
+    let leaf_index = storage_key_to_leaf_index(key=updates.key);
+    assert [updates_by_leaf_index] = DictAccess(
+        key=leaf_index, prev_value=updates.prev_value, new_value=updates.new_value
+    );
+    return write_updates_by_leaf_index(
+        n_updates=n_updates - 1,
+        updates=&updates[1],
+        updates_by_leaf_index=&updates_by_leaf_index[1],
+    );
+}
+
+// Returns the given squashed storage updates, keyed by the leaf index of each key and sorted by
+// it.
+func storage_updates_sorted_by_leaf_index{range_check_ptr}(
+    n_updates: felt, updates: DictAccess*
+) -> DictAccess* {
+    alloc_locals;
+    let (local updates_by_leaf_index: DictAccess*) = alloc();
+    write_updates_by_leaf_index(
+        n_updates=n_updates, updates=updates, updates_by_leaf_index=updates_by_leaf_index
+    );
+    let (local sorted_updates: DictAccess*) = alloc();
+    let (sorted_updates_end) = squash_dict(
+        dict_accesses=updates_by_leaf_index,
+        dict_accesses_end=&updates_by_leaf_index[n_updates],
+        squashed_dict=sorted_updates,
+    );
+    // Two keys with the same leaf index would be merged into one update.
+    assert sorted_updates_end = &sorted_updates[n_updates];
+    return sorted_updates;
 }
