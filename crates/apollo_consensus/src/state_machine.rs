@@ -53,6 +53,9 @@ pub(crate) enum StateMachineEvent {
     Precommit(Vote),
     /// TimeoutPropose event, sent from the SHC to the state machine.
     TimeoutPropose(Round),
+    /// Used by the manager to notify the SHC that the time to receive the round's `ProposalInit`
+    /// has passed.
+    TimeoutProposalInit(Round),
     /// TimeoutPrevote event, sent from the SHC to the state machine.
     TimeoutPrevote(Round),
     /// TimeoutPrecommit event, sent from the SHC to the state machine.
@@ -366,6 +369,9 @@ impl StateMachine {
             StateMachineEvent::TimeoutPropose(round) => self.handle_timeout_propose(round),
             StateMachineEvent::TimeoutPrevote(round) => self.handle_timeout_prevote(round),
             StateMachineEvent::TimeoutPrecommit(round) => self.handle_timeout_precommit(round),
+            StateMachineEvent::TimeoutProposalInit(_) => {
+                unreachable!("StateMachine should not receive TimeoutProposalInit events");
+            }
             StateMachineEvent::VoteBroadcasted(_) => {
                 unreachable!("StateMachine should not receive VoteBroadcasted events");
             }

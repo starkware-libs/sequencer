@@ -100,6 +100,11 @@ fn consensus_manager_config_round_trips() {
             Duration::from_secs_f64(8.0),
         ),
         Timeout::new(
+            Duration::from_secs_f64(0.5),
+            Duration::from_secs_f64(0.125),
+            Duration::from_secs_f64(7.0),
+        ),
+        Timeout::new(
             Duration::from_secs_f64(2.5),
             Duration::from_secs_f64(0.5),
             Duration::from_secs_f64(9.0),

@@ -438,3 +438,53 @@ fn unlock_via_reproposal_with_valid_round() {
         assert!(reqs.is_empty());
     });
 }
+
+#[test]
+fn proposal_init_timeout_without_init_prevotes_nil() {
+    let mut shc = new_shc(*VALIDATOR_ID_1, false);
+    shc.start();
+
+    let mut reqs = shc.handle_event(StateMachineEvent::TimeoutProposalInit(ROUND_0));
+    assert_matches!(
+        reqs.pop_front(),
+        Some(SMRequest::BroadcastVote(v))
+            if v.vote_type == VoteType::Prevote
+                && v.round == ROUND_0
+                && v.proposal_commitment.is_none()
+    );
+    assert!(reqs.is_empty(), "unexpected requests: {reqs:?}");
+
+    // The proposal timeout of the same round has nothing left to do.
+    assert!(shc.handle_event(StateMachineEvent::TimeoutPropose(ROUND_0)).is_empty());
+}
+
+#[test]
+fn proposal_init_timeout_after_init_is_ignored() {
+    let mut shc = new_shc(*VALIDATOR_ID_1, false);
+    shc.start();
+    shc.handle_proposal(proposal_init(HEIGHT_0, ROUND_0, *PROPOSER_ID));
+
+    // While the proposal is being validated.
+    assert!(shc.handle_event(StateMachineEvent::TimeoutProposalInit(ROUND_0)).is_empty());
+
+    // The proposal can still be accepted.
+    let mut reqs =
+        shc.handle_event(StateMachineEvent::FinishedValidation(Some(BLOCK.id), ROUND_0, None));
+    assert_prevote_broadcast(&mut reqs, ROUND_0);
+
+    // After it was validated.
+    assert!(shc.handle_event(StateMachineEvent::TimeoutProposalInit(ROUND_0)).is_empty());
+}
+
+#[test]
+fn proposal_init_timeout_of_past_round_is_ignored() {
+    let mut shc = new_shc(*VALIDATOR_ID_1, false);
+    shc.start();
+    for voter in [*PROPOSER_ID, *VALIDATOR_ID_2, *VALIDATOR_ID_3] {
+        shc.handle_vote(precommit(None, HEIGHT_0, ROUND_0, voter));
+    }
+    shc.handle_event(StateMachineEvent::TimeoutPrecommit(ROUND_0));
+    assert_eq!(shc.current_round(), ROUND_1);
+
+    assert!(shc.handle_event(StateMachineEvent::TimeoutProposalInit(ROUND_0)).is_empty());
+}

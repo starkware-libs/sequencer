@@ -37,6 +37,11 @@ function(chain_params, node_params)
             delta: 0.0,
             max: chain_params.proposal_timeout_max,
           },
+          proposal_init: {
+            base: 3.0,
+            delta: 1.0,
+            max: chain_params.proposal_timeout_max,
+          },
         },
         validator_id: node_params.validator_id,
       },
