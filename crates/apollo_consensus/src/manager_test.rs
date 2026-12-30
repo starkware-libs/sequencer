@@ -95,6 +95,12 @@ lazy_static! {
             Duration::from_millis(10),
             Duration::from_millis(1000)
         ),
+        // proposal init
+        Timeout::new(
+            Duration::from_millis(100),
+            Duration::from_millis(10),
+            Duration::from_millis(1000)
+        ),
         // prevote
         Timeout::new(
             Duration::from_millis(100),
@@ -108,6 +114,21 @@ lazy_static! {
             Duration::from_millis(500)
         )
     );
+    /// The proposal timeout is too long to be reached in a test; only the init timeout is.
+    static ref SHORT_PROPOSAL_INIT_TIMEOUT: TimeoutsConfig = TimeoutsConfig::new(
+        // proposal
+        constant_timeout(Duration::from_secs(3600)),
+        // proposal init
+        constant_timeout(Duration::from_millis(100)),
+        // prevote
+        constant_timeout(Duration::from_millis(100)),
+        // precommit
+        constant_timeout(Duration::from_millis(100)),
+    );
+}
+
+fn constant_timeout(timeout: Duration) -> Timeout {
+    Timeout::new(timeout, Duration::ZERO, timeout)
 }
 
 const CHANNEL_SIZE: usize = 10;
@@ -373,8 +394,11 @@ async fn run_consensus_stop_at_height(consensus_config: ConsensusConfig) {
 }
 
 #[rstest]
+#[case::proposal_timeout(TIMEOUTS.clone())]
+#[case::proposal_init_timeout(SHORT_PROPOSAL_INIT_TIMEOUT.clone())]
 #[tokio::test]
-async fn test_timeouts(consensus_config: ConsensusConfig) {
+async fn test_timeouts(mut consensus_config: ConsensusConfig, #[case] timeouts: TimeoutsConfig) {
+    consensus_config.dynamic_config.timeouts = timeouts;
     let TestSubscriberChannels { mock_network, subscriber_channels } =
         mock_register_broadcast_topic().unwrap();
     let mut sender = mock_network.broadcasted_messages_sender;
@@ -441,7 +465,10 @@ async fn test_timeouts(consensus_config: ConsensusConfig) {
     });
 
     // Wait for the timeout to be triggered.
-    timeout_receive.await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), timeout_receive)
+        .await
+        .expect("The round's timeout was not triggered")
+        .unwrap();
     // Show that after the timeout is triggered we can still precommit in favor of the block and
     // reach a decision.
     send_proposal(

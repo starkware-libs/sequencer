@@ -167,6 +167,10 @@ impl Timeout {
 pub struct TimeoutsConfig {
     /// Proposal timeout configuration.
     proposal: Timeout,
+    /// Timeout for receiving the `ProposalInit` of a round. A proposer sends it before the
+    /// transactions, so a validator which did not receive it in time assumes the proposer is down
+    /// and does not wait for the rest of the proposal timeout.
+    proposal_init: Timeout,
     /// Prevote timeout configuration.
     prevote: Timeout,
     /// Precommit timeout configuration.
@@ -179,6 +183,11 @@ impl Default for TimeoutsConfig {
             proposal: Timeout {
                 base: Duration::from_secs_f64(9.1),
                 delta: Duration::from_secs_f64(0.0),
+                max: Duration::from_secs_f64(15.0),
+            },
+            proposal_init: Timeout {
+                base: Duration::from_secs_f64(3.0),
+                delta: Duration::from_secs_f64(1.0),
                 max: Duration::from_secs_f64(15.0),
             },
             prevote: Timeout {
@@ -196,17 +205,27 @@ impl Default for TimeoutsConfig {
 }
 
 impl TimeoutsConfig {
-    pub fn new(proposal: Timeout, prevote: Timeout, precommit: Timeout) -> Self {
-        Self { proposal, prevote, precommit }
+    pub fn new(
+        proposal: Timeout,
+        proposal_init: Timeout,
+        prevote: Timeout,
+        precommit: Timeout,
+    ) -> Self {
+        Self { proposal, proposal_init, prevote, precommit }
     }
     /// Scale all timeouts by the given factor.
     pub fn scale_by(&mut self, factor: f64) {
         self.proposal.scale_by(factor);
+        self.proposal_init.scale_by(factor);
         self.prevote.scale_by(factor);
         self.precommit.scale_by(factor);
     }
     pub fn get_proposal_timeout(&self, round: u32) -> Duration {
         self.proposal.get_timeout(round)
+    }
+    /// The init is part of the proposal, so its timeout is capped by the proposal timeout.
+    pub fn get_proposal_init_timeout(&self, round: u32) -> Duration {
+        self.proposal_init.get_timeout(round).min(self.get_proposal_timeout(round))
     }
     pub fn get_prevote_timeout(&self, round: u32) -> Duration {
         self.prevote.get_timeout(round)

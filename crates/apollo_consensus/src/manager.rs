@@ -1021,6 +1021,9 @@ impl<ContextT: ConsensusContext> MultiHeightManager<ContextT> {
                     return Ok(Some(decision));
                 }
                 _ => {
+                    if let SMRequest::ScheduleTimeout(Step::Propose, round) = request {
+                        shc_events.push(self.schedule_proposal_init_timeout(round));
+                    }
                     if let Some(fut) = self
                         .run_request(context, height, &committee, request, broadcast_channels)
                         .await?
@@ -1032,6 +1035,19 @@ impl<ContextT: ConsensusContext> MultiHeightManager<ContextT> {
         }
 
         Ok(None)
+    }
+
+    fn schedule_proposal_init_timeout(
+        &self,
+        round: Round,
+    ) -> BoxFuture<'static, StateMachineEvent> {
+        let duration =
+            self.consensus_config.dynamic_config.timeouts.get_proposal_init_timeout(round);
+        async move {
+            tokio::time::sleep(duration).await;
+            StateMachineEvent::TimeoutProposalInit(round)
+        }
+        .boxed()
     }
 
     async fn run_request(

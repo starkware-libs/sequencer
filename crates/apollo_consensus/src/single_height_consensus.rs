@@ -121,9 +121,7 @@ impl SingleHeightConsensus {
         // Avoid duplicate validations:
         // - If SM already has an entry for this round, a (re)proposal was already recorded.
         // - If we already started validating this round, ignore repeats.
-        if self.state_machine.has_proposal_for_round(init.round)
-            || self.pending_validation_rounds.contains(&init.round)
-        {
+        if self.received_proposal(init.round) {
             warn!("Round {} already handled a proposal, ignoring", init.round);
             return VecDeque::new();
         }
@@ -148,6 +146,9 @@ impl SingleHeightConsensus {
             StateMachineEvent::TimeoutPropose(_)
             | StateMachineEvent::TimeoutPrevote(_)
             | StateMachineEvent::TimeoutPrecommit(_) => self.handle_timeout_event(event),
+            StateMachineEvent::TimeoutProposalInit(round) => {
+                self.handle_timeout_proposal_init(round)
+            }
             StateMachineEvent::VoteBroadcasted(vote) => self.handle_vote_broadcasted(vote),
             StateMachineEvent::FinishedValidation(proposal_id, round, valid_round) => {
                 self.handle_finished_validation(proposal_id, round, valid_round)
@@ -163,6 +164,22 @@ impl SingleHeightConsensus {
 
     fn handle_timeout_event(&mut self, event: StateMachineEvent) -> Requests {
         self.state_machine.handle_event(event)
+    }
+
+    /// Fail the round early if its proposer did not even send the `ProposalInit`. Once the init was
+    /// received, the proposer has the full proposal timeout to finish.
+    fn handle_timeout_proposal_init(&mut self, round: Round) -> Requests {
+        if round != self.current_round() || self.received_proposal(round) {
+            return VecDeque::new();
+        }
+        warn!("No ProposalInit received in time for round {round}. Not waiting for a proposal.");
+        self.state_machine.handle_event(StateMachineEvent::TimeoutPropose(round))
+    }
+
+    /// Whether a (re)proposal was recorded for the round, or is being validated.
+    fn received_proposal(&self, round: Round) -> bool {
+        self.state_machine.has_proposal_for_round(round)
+            || self.pending_validation_rounds.contains(&round)
     }
 
     fn handle_vote_broadcasted(&mut self, vote: Vote) -> Requests {

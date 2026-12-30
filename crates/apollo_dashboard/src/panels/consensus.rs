@@ -300,10 +300,10 @@ fn get_panel_consensus_timeouts_by_type() -> Panel {
         format!(
             "The number of times consensus has timed out by type ({DEFAULT_DURATION} window). \n- \
              TimeoutPropose: as proposer, didn’t finish building in time; as validator, either \
-             didn’t receive the proposal or didn’t finish validation in time.\n- TimeoutPrevote: \
-             the node voted and received a quorum of prevotes, but not on the same value.\n- \
-             TimeoutPrecommit: didn’t finish validation but quorum of precommits received, or it \
-             finished but no decision reached."
+             didn’t receive the proposal (or its init) or didn’t finish validation in time.\n- \
+             TimeoutPrevote: the node voted and received a quorum of prevotes, but not on the \
+             same value.\n- TimeoutPrecommit: didn’t finish validation but quorum of precommits \
+             received, or it finished but no decision reached."
         ),
         sum_by_label(
             &CONSENSUS_TIMEOUTS,
