@@ -16,6 +16,7 @@ use starknet_patricia::patricia_merkle_tree::external_test_utils::{
     create_unmodified_subtree_skeleton_node,
     AdditionHash,
 };
+use starknet_patricia::patricia_merkle_tree::node_data::leaf::LeafModifications;
 use starknet_patricia::patricia_merkle_tree::original_skeleton_tree::tree::OriginalSkeletonTreeImpl;
 use starknet_patricia::patricia_merkle_tree::types::{NodeIndex, SortedLeafIndices, SubTreeHeight};
 use starknet_patricia_storage::db_object::{DBObject, EmptyKeyContext};
@@ -396,8 +397,23 @@ async fn test_create_original_skeleton_forest<Reader: ForestReader>(
     expected_classes_trie_sorted_indices: Vec<u128>,
     reader_generator: impl FnOnce(MapStorage) -> Reader,
 ) {
-    let (mut storage_tries_indices, mut contracts_trie_indices, mut classes_trie_indices) =
+    let (_, mut contracts_trie_indices, mut classes_trie_indices) =
         get_all_modified_indices(&input.state_diff);
+    // In the storage tries of the cases, the leaf of a key is at the index of the key.
+    let actual_storage_updates: HashMap<_, LeafModifications<_>> = input
+        .state_diff
+        .storage_updates
+        .iter()
+        .map(|(address, updates)| {
+            let leaf_updates =
+                updates.iter().map(|(key, value)| (NodeIndex::from_leaf_felt(&key.0), *value));
+            (*address, leaf_updates.collect())
+        })
+        .collect();
+    let mut storage_tries_indices: HashMap<_, Vec<_>> = actual_storage_updates
+        .iter()
+        .map(|(address, updates)| (*address, updates.keys().copied().collect()))
+        .collect();
 
     let forest_sorted_indices = ForestSortedIndices {
         storage_tries_sorted_indices: storage_tries_indices
@@ -408,7 +424,6 @@ async fn test_create_original_skeleton_forest<Reader: ForestReader>(
         classes_trie_sorted_indices: SortedLeafIndices::new(&mut classes_trie_indices),
     };
 
-    let actual_storage_updates = input.state_diff.actual_storage_updates();
     let actual_classes_updates = input.state_diff.actual_classes_updates();
 
     let mut reader = reader_generator(storage);
