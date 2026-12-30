@@ -1,3 +1,5 @@
+#[cfg(test)]
+pub mod blake_tries_test;
 pub mod commitment_infos;
 #[cfg(test)]
 pub mod constants_test;
