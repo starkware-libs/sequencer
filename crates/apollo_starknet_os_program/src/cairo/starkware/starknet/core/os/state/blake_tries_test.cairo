@@ -7,6 +7,8 @@ from starkware.starknet.core.os.state.patricia_with_blake import (
     patricia_update_using_update_constants,
 )
 from starkware.starknet.core.os.state.storage_leaf_index import (
+    assert_canonical_key_encoding,
+    low_251_bits,
     storage_key_to_leaf_index,
     storage_updates_sorted_by_leaf_index,
 )
@@ -23,6 +25,18 @@ func verify_blake_hash_entries_test{range_check_ptr}(n_entries: felt, entries: H
 func storage_key_to_leaf_index_test{range_check_ptr}(key: felt) -> (leaf_index: felt) {
     let leaf_index = storage_key_to_leaf_index(key=key);
     return (leaf_index=leaf_index);
+}
+
+func assert_canonical_key_encoding_test{range_check_ptr}(
+    key: felt, n_words: felt, encoded_key: felt*
+) {
+    assert_canonical_key_encoding(key=key, n_words=n_words, encoded_key=encoded_key);
+    return ();
+}
+
+func low_251_bits_test{range_check_ptr}(value: felt) -> (result: felt) {
+    let result = low_251_bits(value=value);
+    return (result=result);
 }
 
 func storage_updates_sorted_by_leaf_index_test{range_check_ptr}(
