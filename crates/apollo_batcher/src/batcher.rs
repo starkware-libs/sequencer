@@ -1089,6 +1089,10 @@ impl Batcher {
         let parent_proposal_commitment = self.get_parent_proposal_commitment(height)?;
         let accessed_keys = self.build_block_accessed_keys(&block_execution_artifacts);
 
+        self.maybe_set_configured_parent_block_hash(height).map_err(|err| {
+            error!("Error setting the parent block hash of block number {height}: {err}");
+            BatcherError::InternalError
+        })?;
         self.commit_proposal_and_block(
             height,
             state_diff.clone(),
@@ -1452,7 +1456,19 @@ impl Batcher {
             "The parent block hash from sync ({parent_block_hash_from_sync:?}) does not match the \
              configured parent block hash ({parent_block_hash:?}) of the first new block"
         );
+        self.maybe_set_configured_parent_block_hash(height)
+    }
 
+    /// Sets the configured hash of the parent of the first block with a partial block hash.
+    fn maybe_set_configured_parent_block_hash(&mut self, height: BlockNumber) -> StorageResult<()> {
+        let Some(FirstBlockWithPartialBlockHash { block_number, parent_block_hash, .. }) =
+            self.config.static_config.first_block_with_partial_block_hash.as_ref()
+        else {
+            return Ok(());
+        };
+        if height != *block_number {
+            return Ok(());
+        }
         info!(
             "The first block with partial block hash components ({block_number}) has been \
              reached. Subsequent blocks will include partial block hash components."
