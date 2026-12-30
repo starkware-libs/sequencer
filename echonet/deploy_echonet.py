@@ -294,12 +294,13 @@ def _scale_down_sequencer_workloads(namespace_args: list[str]) -> None:
         _run(["kubectl", *namespace_args, "rollout", "status", workload])
 
 
-def _copy_generated_config(config_in_repo: Path, generated_path: Path) -> None:
+def _copy_generated_config(config_in_repo: Path, generated_path: Path) -> SequencerLayoutName:
     """
     Copy the non-secret echonet config JSON into the kustomize generated/ directory.
 
     This file is consumed by the kustomize configMapGenerator (`echonet-config`),
     then copied into the echonet PVC at /data/echonet/echonet_config.json by an initContainer.
+    Returns the config's sequencer layout.
     """
     generated_path.parent.mkdir(parents=True, exist_ok=True)
     data = read_json_object(config_in_repo)
@@ -314,10 +315,11 @@ def _copy_generated_config(config_in_repo: Path, generated_path: Path) -> None:
         raise SystemExit(1)
 
     # Reject an unknown layout before anything is torn down; echonet itself would crash on it.
-    SequencerLayoutName(data.get("sequencer_layout", DEFAULT_SEQUENCER_LAYOUT))
+    layout = SequencerLayoutName(data.get("sequencer_layout", DEFAULT_SEQUENCER_LAYOUT))
 
     shutil.copyfile(config_in_repo, generated_path)
     logger.info(f"Copied config file: {config_in_repo} -> {generated_path}")
+    return layout
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -378,13 +380,21 @@ def main(argv: list[str] | None = None) -> int:
     # Write non-secret echonet config file into generated/ so kustomize can build the configmap.
     config_in_repo = script_dir / ECHONET_CONFIG_FILENAME
     generated_config_path = generated_dir / ECHONET_CONFIG_FILENAME
-    _copy_generated_config(config_in_repo=config_in_repo, generated_path=generated_config_path)
+    layout = _copy_generated_config(
+        config_in_repo=config_in_repo, generated_path=generated_config_path
+    )
+    # The hybrid overlay builds on kustomize_dir, so generated/ stays there.
+    apply_dir = (
+        script_dir / "k8s" / "echonet-hybrid"
+        if layout == SequencerLayoutName.HYBRID
+        else kustomize_dir
+    )
 
     namespace_args = _namespace_args(args.namespace)
 
     if args.delete_first:
         logger.info("Deleting existing resources...")
-        _run(["kubectl", *namespace_args, "delete", "-k", str(kustomize_dir), "--ignore-not-found"])
+        _run(["kubectl", *namespace_args, "delete", "-k", str(apply_dir), "--ignore-not-found"])
 
     # Scale existing echonet deployments to 0 so a stale one doesn't hold the
     # PVC while the new pod tries to attach it.
@@ -394,8 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     _scale_down_sequencer_workloads(namespace_args)
 
     # Apply manifests
-    logger.info("Applying manifests...")
-    _run(["kubectl", *namespace_args, "apply", "-k", str(kustomize_dir)])
+    logger.info(f"Applying manifests from {apply_dir}...")
+    _run(["kubectl", *namespace_args, "apply", "-k", str(apply_dir)])
 
     local_block_hash_cli: Path | None = None
     if args.block_hash_cli_binary == "skip":

@@ -1,0 +1,39 @@
+include:
+  - configs/overlays/hybrid/common/services/core.yaml
+  - configs/overlays/hybrid/echonet/common.yaml
+
+# Holds the batcher, class manager and state sync storage of the former consolidated node.
+persistentVolume:
+  enabled: true
+  accessModes:
+    - ReadWriteOnce
+  mountPath: "/data"
+  size: "2000Gi"
+  storageClass: "hyperdisk-balanced"
+  existingClaim: "sequencer-node-data"
+
+# The existing disk lives in us-central1-f.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: topology.kubernetes.io/zone
+              operator: In
+              values:
+                - us-central1-f
+  # All hybrid pods share echonet's node.
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: echonet
+        topologyKey: kubernetes.io/hostname
+
+resources:
+  requests:
+    cpu: "2"
+    memory: "6Gi"
+  limits:
+    cpu: "7"
+    memory: "31Gi"
