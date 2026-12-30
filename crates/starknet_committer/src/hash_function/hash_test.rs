@@ -11,10 +11,15 @@ use starknet_patricia::patricia_merkle_tree::node_data::inner_node::{
 };
 use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_function::TreeHashFunction;
 use starknet_types_core::felt::Felt;
-use starknet_types_core::hash::Pedersen;
+use starknet_types_core::hash::{Blake2Felt252, Pedersen, StarkHash};
 
 use crate::block_committer::input::StarknetStorageValue;
-use crate::hash_function::hash::{TreeHashFunctionImpl, CONTRACT_CLASS_LEAF_V0};
+use crate::hash_function::hash::{
+    Blake2sTreeHashFunction,
+    TreeHashFunctionImpl,
+    CONTRACT_CLASS_LEAF_V0,
+    CONTRACT_STATE_HASH_VERSION,
+};
 use crate::patricia_merkle_tree::leaf::leaf_impl::ContractState;
 use crate::patricia_merkle_tree::types::CompiledClassHash;
 
@@ -136,5 +141,35 @@ fn test_constant_contract_class_leaf_v0() {
     assert_eq!(
         hex::decode(CONTRACT_CLASS_LEAF_V0.to_hex_string().trim_start_matches("0x")).unwrap(),
         b"CONTRACT_CLASS_LEAF_V0".as_slice()
+    );
+}
+
+fn blake(left: Felt, right: Felt) -> Felt {
+    Blake2Felt252::hash(&left, &right)
+}
+
+#[test]
+fn test_blake2s_tree_hash_function_leaves() {
+    let (class_hash, storage_root, nonce) = (Felt::from(0x11_u8), Felt::from(0x22_u8), Felt::THREE);
+    let contract_state = ContractState {
+        class_hash: ClassHash(class_hash),
+        storage_root_hash: HashOutput(storage_root),
+        nonce: Nonce(nonce),
+    };
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&contract_state).0,
+        blake(blake(blake(class_hash, storage_root), nonce), CONTRACT_STATE_HASH_VERSION)
+    );
+
+    let compiled_class_hash = Felt::from(0x33_u8);
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&CompiledClassHash(compiled_class_hash)).0,
+        blake(CONTRACT_CLASS_LEAF_V0, compiled_class_hash)
+    );
+
+    let storage_value = Felt::from(0xDEAFBEEF_u32);
+    assert_eq!(
+        Blake2sTreeHashFunction::compute_leaf_hash(&StarknetStorageValue(storage_value)).0,
+        storage_value
     );
 }

@@ -7,7 +7,7 @@ use starknet_patricia::patricia_merkle_tree::updated_skeleton_tree::hash_functio
     TreeHashFunction,
 };
 use starknet_types_core::felt::Felt;
-use starknet_types_core::hash::{Pedersen, Poseidon, StarkHash};
+use starknet_types_core::hash::{Blake2Felt252, Pedersen, Poseidon, StarkHash};
 
 use crate::block_committer::input::StarknetStorageValue;
 use crate::db::index_db::leaves::{
@@ -37,6 +37,13 @@ pub struct PoseidonHashFunction;
 impl HashFunction for PoseidonHashFunction {
     fn hash(left: &Felt, right: &Felt) -> HashOutput {
         HashOutput(Poseidon::hash(left, right))
+    }
+}
+
+pub struct Blake2sHashFunction;
+impl HashFunction for Blake2sHashFunction {
+    fn hash(left: &Felt, right: &Felt) -> HashOutput {
+        HashOutput(Blake2Felt252::hash(left, right))
     }
 }
 
@@ -124,6 +131,37 @@ impl TreeHashFunction<IndexLayoutStarknetStorageValue> for TreeHashFunctionImpl 
         node_data: &NodeData<IndexLayoutStarknetStorageValue, HashOutput>,
     ) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<PedersenHashFunction>(node_data)
+    }
+}
+
+/// Blake2s as the hash of every node, of the contract state leaf and of the class leaf.
+#[derive(Debug, PartialEq)]
+pub struct Blake2sTreeHashFunction;
+
+impl TreeHashFunction<ContractState> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(contract_state: &ContractState) -> HashOutput {
+        compute_contract_state_leaf_hash::<Blake2sHashFunction, _>(contract_state)
+    }
+    fn compute_node_hash(node_data: &NodeData<ContractState, HashOutput>) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
+impl TreeHashFunction<CompiledClassHash> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(compiled_class_hash: &CompiledClassHash) -> HashOutput {
+        compute_compiled_class_leaf_hash::<Blake2sHashFunction, _>(compiled_class_hash)
+    }
+    fn compute_node_hash(node_data: &NodeData<CompiledClassHash, HashOutput>) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
+impl TreeHashFunction<StarknetStorageValue> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(storage_value: &StarknetStorageValue) -> HashOutput {
+        HashOutput(storage_value.0)
+    }
+    fn compute_node_hash(node_data: &NodeData<StarknetStorageValue, HashOutput>) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
     }
 }
 
