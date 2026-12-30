@@ -31,6 +31,7 @@ use apollo_batcher_types::errors::BatcherError;
 use apollo_class_manager_types::MockClassManagerClient;
 use apollo_committer_types::committer_types::{
     CommitBlockRequest,
+    CommitBlockResponse,
     GetStateCommitmentInfosResponse,
     ReadPathsAndCommitBlockRequest,
 };
@@ -1746,6 +1747,52 @@ async fn add_sync_block_stores_the_given_hash_of_a_block_below_the_configured_ve
         ..Default::default()
     };
     assert_eq!(batcher.add_sync_block(sync_block, None).await, expected_result);
+}
+
+#[tokio::test]
+async fn the_hash_given_by_sync_is_the_parent_hash_of_the_first_calculated_block() {
+    let mut committer_client = MockCommitterClient::new();
+    committer_client
+        .expect_commit_block()
+        .returning(|_| Box::pin(async { Ok(CommitBlockResponse::default()) }));
+    let mut mock_dependencies = MockDependenciesWithRealStorage::default();
+    mock_dependencies.clients.committer_client =
+        MockCommitterClientWithOffset::new(committer_client, Some(BlockNumber(0)));
+    mock_dependencies.clients.l1_provider_client.expect_commit_block().returning(|_, _, _| Ok(()));
+    mock_dependencies
+        .batcher_config
+        .static_config
+        .commitment_manager_config
+        .first_version_with_calculated_block_hash = Some(StarknetVersion::V0_14_5);
+    let mut batcher = create_batcher_with_real_storage(mock_dependencies).await;
+
+    let (synced_height, calculated_height) = (BlockNumber(0), BlockNumber(1));
+    for (block_number, starknet_version, block_hash) in [
+        (synced_height, StarknetVersion::V0_14_4, Some(DUMMY_BLOCK_HASH)),
+        (calculated_height, StarknetVersion::V0_14_5, None),
+    ] {
+        let sync_block = SyncBlock {
+            block_header_without_hash: BlockHeaderWithoutHash {
+                block_number,
+                starknet_version,
+                ..Default::default()
+            },
+            block_hash,
+            ..Default::default()
+        };
+        batcher.add_sync_block(sync_block, None).await.unwrap();
+        wait_for_n_items(&mut batcher.commitment_manager.results_receiver, 1).await;
+    }
+
+    assert_eq!(batcher.get_block_hash(synced_height), Ok(DUMMY_BLOCK_HASH));
+    let partial_components = PartialBlockHashComponents {
+        block_number: calculated_height,
+        starknet_version: StarknetVersion::V0_14_5,
+        ..Default::default()
+    };
+    let expected_block_hash =
+        calculate_block_hash(&partial_components, GlobalRoot::default(), DUMMY_BLOCK_HASH).unwrap();
+    assert_eq!(batcher.get_block_hash(calculated_height), Ok(expected_block_hash));
 }
 
 #[rstest]
