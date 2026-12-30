@@ -60,6 +60,7 @@ function(chain_params)
         versioned_constants_overrides: chain_params.versioned_constants_overrides,
       },
       commitment_manager_config: {
+        first_version_with_calculated_block_hash: null,
         panic_if_task_channel_full: false,
         results_channel_size: 1000,
         tasks_channel_size: 1000,

@@ -54,6 +54,7 @@ fn mock_dependencies() -> MockDependencies {
         tasks_channel_size: 1,
         results_channel_size: 1,
         panic_if_task_channel_full: true,
+        first_version_with_calculated_block_hash: None,
     };
     let batcher_config = BatcherConfig {
         static_config: BatcherStaticConfig { commitment_manager_config, ..Default::default() },
@@ -491,6 +492,7 @@ async fn test_get_commitment_results(mut mock_dependencies: MockDependencies) {
             tasks_channel_size: 2,
             results_channel_size: 2,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
@@ -573,6 +575,7 @@ async fn test_wait_for_revert(mut mock_dependencies: MockDependencies) {
             tasks_channel_size: 5,
             results_channel_size: 5,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
@@ -599,6 +602,7 @@ async fn test_revert_result_at_getting_commitments(mut mock_dependencies: MockDe
             tasks_channel_size: 5,
             results_channel_size: 5,
             panic_if_task_channel_full: true,
+            first_version_with_calculated_block_hash: None,
         };
     let (mut commitment_manager, storage_reader, mut storage_writer) =
         create_commitment_manager(mock_dependencies).await;
