@@ -147,6 +147,15 @@ impl TreeHashFunction<ContractState> for Blake2sTreeHashFunction {
     }
 }
 
+impl TreeHashFunction<IndexLayoutContractState> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(contract_state: &IndexLayoutContractState) -> HashOutput {
+        compute_contract_state_leaf_hash::<Blake2sHashFunction, _>(contract_state)
+    }
+    fn compute_node_hash(node_data: &NodeData<IndexLayoutContractState, HashOutput>) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
 impl TreeHashFunction<CompiledClassHash> for Blake2sTreeHashFunction {
     fn compute_leaf_hash(compiled_class_hash: &CompiledClassHash) -> HashOutput {
         compute_compiled_class_leaf_hash::<Blake2sHashFunction, _>(compiled_class_hash)
@@ -156,11 +165,33 @@ impl TreeHashFunction<CompiledClassHash> for Blake2sTreeHashFunction {
     }
 }
 
+impl TreeHashFunction<IndexLayoutCompiledClassHash> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(compiled_class_hash: &IndexLayoutCompiledClassHash) -> HashOutput {
+        compute_compiled_class_leaf_hash::<Blake2sHashFunction, _>(compiled_class_hash)
+    }
+    fn compute_node_hash(
+        node_data: &NodeData<IndexLayoutCompiledClassHash, HashOutput>,
+    ) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
 impl TreeHashFunction<StarknetStorageValue> for Blake2sTreeHashFunction {
     fn compute_leaf_hash(storage_value: &StarknetStorageValue) -> HashOutput {
         HashOutput(storage_value.0)
     }
     fn compute_node_hash(node_data: &NodeData<StarknetStorageValue, HashOutput>) -> HashOutput {
+        Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
+    }
+}
+
+impl TreeHashFunction<IndexLayoutStarknetStorageValue> for Blake2sTreeHashFunction {
+    fn compute_leaf_hash(storage_value: &IndexLayoutStarknetStorageValue) -> HashOutput {
+        HashOutput(storage_value.0.0)
+    }
+    fn compute_node_hash(
+        node_data: &NodeData<IndexLayoutStarknetStorageValue, HashOutput>,
+    ) -> HashOutput {
         Self::compute_node_hash_with_inner_hash_function::<Blake2sHashFunction>(node_data)
     }
 }
